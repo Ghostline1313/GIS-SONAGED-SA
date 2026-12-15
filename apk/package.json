@@ -1,0 +1,14 @@
+{
+  "name": "sn-collecte-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Application Android SN Collecte (SONAGED) : ouvre l'appli web publiée sur GitHub Pages",
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.2.0"
+  }
+}

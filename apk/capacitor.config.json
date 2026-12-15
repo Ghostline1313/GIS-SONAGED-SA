@@ -1,0 +1,13 @@
+{
+  "appId": "sn.sonaged.collecte",
+  "appName": "SN Collecte",
+  "webDir": "www",
+  "server": {
+    "url": "https://ghostline1313.github.io/GIS-SONAGED-SA/",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#0b5d3b"
+  }
+}

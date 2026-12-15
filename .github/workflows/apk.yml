@@ -1,0 +1,107 @@
+name: APK Android SN Collecte
+
+# Construit l'APK de SN Collecte et le publie dans la release « apk ».
+# Lien de téléchargement permanent :
+#   https://github.com/Ghostline1313/GIS-SONAGED-SA/releases/download/apk/SN-Collecte.apk
+# L'APK ouvre l'appli web publiée : les modifications de index.html arrivent
+# sans reconstruire l'APK. Il ne faut le reconstruire que si ce dossier apk/ change.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['apk/**', '.github/workflows/apk.yml', 'icon-512.png']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Installer Capacitor
+        run: npm install
+
+      - name: Créer le projet Android
+        run: npx cap add android
+
+      - name: Permissions (GPS, appareil photo, réseau)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' $M
+          grep -c "ACCESS_FINE_LOCATION" $M
+
+      - name: Icône et écran de démarrage
+        run: |
+          mkdir -p assets
+          cp ../icon-512.png assets/icon-only.png
+          cp ../icon-512.png assets/icon-foreground.png
+          npx @capacitor/assets generate --android \
+            --iconBackgroundColor '#0b5d3b' --iconBackgroundColorDark '#0b5d3b' \
+            --splashBackgroundColor '#0b5d3b' --splashBackgroundColorDark '#0b5d3b'
+
+      - name: Version
+        run: |
+          G=android/app/build.gradle
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" $G
+          sed -i "s/versionName \"1.0\"$/versionName \"1.${{ github.run_number }}\"/" $G
+
+      - name: Synchroniser
+        run: npx cap sync android
+
+      - name: Clé de signature
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > android/app/release.jks
+            {
+              echo "android {"
+              echo "  signingConfigs { release { storeFile file('release.jks'); storePassword '$KS_PASS'; keyAlias 'sncollecte'; keyPassword '$KS_PASS' } }"
+              echo "  buildTypes { release { signingConfig signingConfigs.release } }"
+              echo "}"
+            } >> android/app/build.gradle
+            echo "MODE=release" >> $GITHUB_ENV
+          else
+            echo "Pas de clé configurée : APK signé avec une clé de débogage."
+            echo "MODE=debug" >> $GITHUB_ENV
+          fi
+
+      - name: Construire l'APK
+        run: |
+          cd android && chmod +x gradlew
+          if [ "$MODE" = release ]; then ./gradlew assembleRelease; cp app/build/outputs/apk/release/app-release.apk ../SN-Collecte.apk
+          else ./gradlew assembleDebug; cp app/build/outputs/apk/debug/app-debug.apk ../SN-Collecte.apk; fi
+          ls -la ../SN-Collecte.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SN-Collecte-apk
+          path: apk/SN-Collecte.apk
+
+      - name: Publier dans la release « apk »
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk
+          name: SN Collecte — application Android
+          body: |
+            Application Android de SN Collecte (SONAGED · DSI-SIG), version 1.${{ github.run_number }}.
+            Téléchargez **SN-Collecte.apk** sur le téléphone, ouvrez-le et autorisez l'installation.
+            L'application se met à jour toute seule à chaque modification publiée de SN Collecte.
+          files: apk/SN-Collecte.apk
+          make_latest: true
