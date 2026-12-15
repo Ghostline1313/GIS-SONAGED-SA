@@ -194,42 +194,33 @@ h2{font-size:20px;margin:0 0 6px}
 </div></div>
 
 <div class="sheet hide" id="formSheet"><div>
-  <h2>Fiche du circuit</h2>
+  <h2 id="fTitle">Fiche du circuit</h2>
   <div class="sum"><span>Longueur <b id="fLen"></b></span><span>Durée <b id="fDur"></b></span><span>Repères <b id="fPoi"></b></span></div>
-  <div id="fDelegBox" class="hide"><label for="fDeleg">Délégation</label><select id="fDeleg"></select></div>
-  <label for="fName">Nom du circuit *</label>
-  <input id="fName" placeholder="ex. Avenue Blaise Diagne – Marché Tilène">
-  <label for="fCommune">Commune *</label>
-  <input id="fCommune" list="communes" placeholder="Commune">
-  <datalist id="communes"></datalist>
-  <div class="grid2">
-    <div><label for="fEquipe">Équipe / chef d'équipe</label><input id="fEquipe"></div>
-    <div><label for="fAgents">Nombre d'agents</label><input id="fAgents" type="number" min="0" inputmode="numeric"></div>
-  </div>
-  <div id="colFields">
-    <div class="grid2">
-      <div><label for="fVehicule">Véhicule</label><select id="fVehicule"><option value="">—</option><option>Benne tasseuse</option><option>Camion plateau</option><option>Ampliroll</option><option>Tracteur + remorque</option><option>Charrette</option><option>Tricycle</option><option>Autre</option></select></div>
-      <div><label for="fImmat">Immatriculation</label><input id="fImmat" autocapitalize="characters"></div>
-    </div>
-    <label for="fMode">Mode de collecte</label>
-    <select id="fMode"><option value="">—</option><option>Porte à porte</option><option>Points de regroupement</option><option>Bacs / conteneurs</option><option>Mixte</option></select>
-  </div>
-  <div id="balFields" class="hide">
-    <label for="fType">Type de balayage</label>
-    <select id="fType"><option value="">—</option><option>Manuel</option><option>Mécanique</option><option>Mixte</option></select>
-  </div>
-  <label>Jours de passage</label>
-  <div class="chips" id="fJours"></div>
-  <div class="grid2">
-    <div><label for="fH1">Heure de début</label><input id="fH1" type="time"></div>
-    <div><label for="fH2">Heure de fin</label><input id="fH2" type="time"></div>
-  </div>
-  <label for="fObs">Observations</label>
-  <textarea id="fObs"></textarea>
+  <table class="ftab">
+    <tr id="fDelegRow" class="hide"><th><label for="fDeleg">Délégation</label></th><td><select id="fDeleg"></select></td></tr>
+    <tr><th><label for="fRegion">Région *</label></th><td><select id="fRegion"></select></td></tr>
+    <tr><th><label for="fDept">Département *</label></th><td><select id="fDept"></select></td></tr>
+    <tr><th><label for="fCommune">Commune *</label></th><td><input id="fCommune" list="communes" placeholder="Commune"><datalist id="communes"></datalist></td></tr>
+    <tr><th><label for="fName">Nom du circuit *</label></th><td><input id="fName" placeholder="ex. Avenue Blaise Diagne"></td></tr>
+    <tr><th><label for="fFreq">Fréquence *</label></th><td><input id="fFreq" list="freqs" placeholder="ex. Quotidienne"><datalist id="freqs"><option value="Quotidienne"><option value="6 jours sur 7"><option value="5 jours sur 7"><option value="3 fois par semaine"><option value="2 fois par semaine"><option value="Hebdomadaire"></datalist></td></tr>
+    <tr><th><label for="fRot">Rotation *</label></th><td><input id="fRot" type="number" min="1" step="1" inputmode="numeric" placeholder="Nombre de rotations"></td></tr>
+    <tr><th>Jour *</th><td><div class="chips" id="fJours"></div></td></tr>
+    <tr><th><label for="fShift">Shift *</label></th><td><select id="fShift"><option value="">—</option><option>Matin</option><option>Après-midi</option><option>Soir</option><option>Nuit</option><option>Journée continue</option></select></td></tr>
+  </table>
   <div class="err" id="fErr"></div>
-  <div class="row" style="margin-top:16px"><button class="btn sec" id="fBack">Continuer le tracé</button><button class="btn" id="fSave">Enregistrer le circuit</button></div>
-  <button class="btn sec" id="fDiscard" style="width:100%;margin-top:10px;color:var(--r)">Abandonner ce circuit</button>
+  <div class="row" style="margin-top:16px"><button class="btn sec" id="fClose">Fermer</button><button class="btn" id="fSave">Enregistrer</button></div>
+  <button class="btn sec" id="fDelete" style="width:100%;margin-top:10px;color:var(--r)">Supprimer ce circuit</button>
 </div></div>
+<style>
+.ftab{width:100%;border-collapse:collapse;margin-top:6px}
+.ftab th{width:34%;text-align:left;vertical-align:middle;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--mut);font-weight:600}
+.ftab th label{margin:0;color:inherit}
+.ftab td{padding:7px 0;border-bottom:1px solid var(--line)}
+.acts{display:flex;gap:8px;flex:none}.acts .btn{min-height:42px;padding:0 14px;font-size:14px}
+.list li{flex-wrap:wrap}.list li .acts:not(:empty){flex-basis:100%;justify-content:flex-end}
+.list li.open:has(.acts .btn)::after{content:none}
+.tag.ok2{background:#d9f2e3;color:#0b5d3b}.tag.reg{background:#dbe7ff;color:#1a3f8f}
+</style>
 
 <div class="sheet hide" id="forgotSheet"><div>
   <h2>Mot de passe oublié</h2>
@@ -433,26 +424,39 @@ async function goHome() {
   if (d) $('draftInfo').textContent = `${d.kind === 'collecte' ? 'Collecte' : 'Balayage'} · ${fmtLen(lineLen(d))} · ${d.pois.length} repère(s) · commencé ${fmtDate(d.created)}`;
   refreshQueue(); loadMine();
 }
+const stOf = x => x.status || (x.form?.name ? 'a_envoyer' : 'a_completer');
 async function refreshQueue() {
-  const q = await DB.all('queue');
+  const q = (await DB.all('queue')).filter(x => stOf(x) === 'a_envoyer');
   show($('queueBox'), q.length > 0);
-  $('queueTxt').textContent = `${q.length} circuit(s) en attente d'envoi`;
+  $('queueTxt').textContent = `${q.length} circuit(s) déployé(s) en attente de réseau`;
   return q;
 }
+const KIND = k => k === 'collecte' ? 'Collecte' : 'Balayage';
 async function loadMine() {
-  const q = await DB.all('queue');
-  let rows = q.map(x => `<li><span class="tag att">À envoyer</span><div class="t"><b>${esc(x.form.name)}</b><small>${x.kind === 'collecte' ? 'Collecte' : 'Balayage'} · ${fmtLen(lineLen(x))} · ${fmtDate(x.created)}</small></div></li>`);
+  const q = (await DB.all('queue')).sort((a, b) => b.created - a.created);
+  let rows = q.map(x => {
+    const st = stOf(x), nm = x.form?.name || `${KIND(x.kind)} du ${fmtDate(x.created)}`;
+    const tag = st === 'a_completer' ? '<span class="tag att">À compléter</span>' : st === 'enregistre' ? '<span class="tag reg">Enregistré</span>' : '<span class="tag att">Envoi…</span>';
+    const acts = st === 'a_completer' ? `<button class="btn" data-act="edit">Enregistrer</button>`
+      : st === 'enregistre' ? `<button class="btn sec" data-act="edit">Modifier</button><button class="btn" data-act="deploy">Déployer</button>`
+      : '';
+    return `<li class="open" tabindex="0" data-local="${esc(x.id)}">${tag}<div class="t"><b>${esc(nm)}</b><small>${KIND(x.kind)} · ${fmtLen(lineLen(x))} · ${x.pois.length} repère(s)${st === 'a_envoyer' ? ' · en attente de réseau' : ''}</small></div><div class="acts">${acts}</div></li>`;
+  });
   try {
     const mine = await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
-    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-sub="${esc(m.code)} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}"><span class="tag ${m.kind === 'balayage' ? 'bal' : ''}">${m.kind === 'collecte' ? 'Collecte' : 'Balayage'}</span><div class="t"><b>${esc(m.name)}</b><small>${esc(m.code)} · ${esc(m.commune || '')} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''} · ${m.statut === 'a_valider' ? 'à valider' : esc(m.statut || '')}</small></div></li>`));
-  } catch (e) { if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : la liste des circuits envoyés s\'affichera au retour du réseau.</li>'); }
+    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-sub="${esc(m.code)} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}</small></div></li>`));
+  } catch (e) { if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : les circuits déjà déployés s\'afficheront au retour du réseau.</li>'); }
   $('myList').innerHTML = rows.length ? rows.join('') : '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
 }
 
 /* ----- Voir le tracé d'un circuit envoyé ----- */
 let vmap, vlayer;
 async function openView(li) {
-  $('vTitle').textContent = li.dataset.name; $('vSub').textContent = li.dataset.sub; show($('viewSheet'));
+  let local = null;
+  if (li.dataset.local) { local = await DB.get('queue', li.dataset.local); if (!local) return; }
+  $('vTitle').textContent = local ? (local.form?.name || KIND(local.kind) + ' (fiche à compléter)') : li.dataset.name;
+  $('vSub').textContent = local ? `${KIND(local.kind)} · ${fmtLen(lineLen(local))}` : li.dataset.sub;
+  show($('viewSheet'));
   if (!vmap) {
     vmap = L.map('vmap', {zoomControl:true}).setView([14.69, -17.44], 12);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(vmap);
@@ -460,16 +464,24 @@ async function openView(li) {
   }
   vlayer.clearLayers(); setTimeout(() => vmap.invalidateSize(), 60);
   try {
-    const r = await rpc('web_route_geom', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
+    const r = local ? {geometry:{type:'MultiLineString', coordinates:local.segs.map(s => s.map(p => [p[0], p[1]]))}, reperes:local.pois}
+                    : await rpc('web_route_geom', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
+    const kind = local ? local.kind : li.dataset.kind;
     if (!r) { toast('Tracé introuvable'); return; }
-    const col = li.dataset.kind === 'collecte' ? '#0b5d3b' : '#b36b00';
+    const col = kind === 'collecte' ? '#0b5d3b' : '#b36b00';
     L.geoJSON(r.geometry, {style:{color:'#fff', weight:9, opacity:.9}}).addTo(vlayer);
     const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}}).addTo(vlayer);
     for (const p of r.reperes || []) L.circleMarker([p.lat, p.lon], {radius:8, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.type.replace('_',' '))).addTo(vlayer);
     setTimeout(() => { vmap.invalidateSize(); vmap.fitBounds(gl.getBounds().pad(.15)); }, 80);
   } catch (e) { toast(e.message); }
 }
-$('myList').addEventListener('click', e => { const li = e.target.closest('li.open'); if (li) openView(li); });
+$('myList').addEventListener('click', e => {
+  const li = e.target.closest('li.open'); if (!li) return;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'edit') return openForm(li.dataset.local);
+  if (act === 'deploy') return deploy(li.dataset.local);
+  openView(li);
+});
 $('myList').addEventListener('keydown', e => { const li = e.target.closest('li.open'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openView(li); } });
 $('vClose').onclick = () => show($('viewSheet'), false);
 
@@ -633,54 +645,95 @@ $('poiOk').onclick = () => {
   S.pendingPhotos = []; show($('poiSheet'), false); draw(); saveDraft(); toast('Repère ajouté');
 };
 
-/* ================= Fiche & enregistrement ================= */
+/* ================= Fin du tracé, fiche, déploiement ================= */
+const DEPTS = {
+  'Dakar':['Dakar','Guédiawaye','Keur Massar','Pikine','Rufisque'], 'Diourbel':['Bambey','Diourbel','Mbacké'],
+  'Fatick':['Fatick','Foundiougne','Gossas'], 'Kaffrine':['Birkelane','Kaffrine','Koungheul','Malem Hodar'],
+  'Kaolack':['Guinguinéo','Kaolack','Nioro du Rip'], 'Kédougou':['Kédougou','Salémata','Saraya'],
+  'Kolda':['Kolda','Médina Yoro Foulah','Vélingara'], 'Louga':['Kébémer','Linguère','Louga'],
+  'Matam':['Kanel','Matam','Ranérou-Ferlo'], 'Saint-Louis':['Dagana','Podor','Saint-Louis'],
+  'Sédhiou':['Bounkiling','Goudomp','Sédhiou'], 'Tambacounda':['Bakel','Goudiry','Koumpentoum','Tambacounda'],
+  'Thiès':['Mbour','Thiès','Tivaouane'], 'Ziguinchor':['Bignona','Oussouye','Ziguinchor'],
+};
 $('fJours').innerHTML = JOURS.map(j => `<label><input type="checkbox" value="${j}">${j}</label>`).join('');
+$('fRegion').innerHTML = '<option value="">—</option>' + Object.keys(DEPTS).map(r => `<option>${esc(r)}</option>`).join('');
+function fillDepts(sel) { const l = DEPTS[$('fRegion').value] || []; $('fDept').innerHTML = '<option value="">—</option>' + l.map(d => `<option>${esc(d)}</option>`).join(''); if (sel && l.includes(sel)) $('fDept').value = sel; }
+$('fRegion').onchange = () => fillDepts();
 function fillCommunes(list) { $('communes').innerHTML = (list || []).map(c => `<option value="${esc(c)}">`).join(''); }
-function openForm() {
+function delegDefaults(pid) {
+  const pr = (S.session.projects || []).find(p => p.id == pid);
+  return pr ? {region:pr.region_name, communes:pr.communes, dept:(pr.name || '').replace(/^Délégation /, '')} : {region:S.session.region_name, communes:S.session.communes, dept:(S.session.project_name || '').replace(/^Délégation /, '')};
+}
+
+async function finishTrace() {
   const d = S.draft;
   if (d.state === 'rec') pauseRec();
-  const segs = d.segs.filter(s => s.length >= 2);
-  if (!segs.length) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
-  $('fLen').textContent = fmtLen(lineLen(d)); $('fDur').textContent = d.mode === 'gps' || d.elapsed ? fmtDur(elapsed(d)) : '—'; $('fPoi').textContent = d.pois.length;
-  const f = d.form;
-  show($('colFields'), d.kind === 'collecte'); show($('balFields'), d.kind === 'balayage');
-  show($('fDelegBox'), isAdmin());
+  if (!d.segs.some(s => s.length >= 2)) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
+  if (!await confirmBox('Terminer le tracé ?', 'Le circuit sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
+  d.segs = d.segs.filter(s => s.length >= 2); d.state = 'done'; d.status = 'a_completer';
+  if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; }
+  await DB.set('queue', d.id, d); await DB.del('kv', 'draft');
+  S.draft = null; clearInterval(S.timer); keepAwake(false);
+  await goHome(); toast('Tracé terminé. Appuyez sur « Enregistrer » pour remplir la fiche du circuit.', 5000);
+}
+$('bEnd').onclick = $('bEnd2').onclick = finishTrace;
+
+let editId = null;
+async function openForm(id) {
+  const d = await DB.get('queue', id); if (!d) return;
+  editId = id; const f = d.form || {};
+  $('fTitle').textContent = `Fiche du circuit de ${d.kind === 'collecte' ? 'collecte' : 'balayage'}`;
+  $('fLen').textContent = fmtLen(lineLen(d)); $('fDur').textContent = d.elapsed ? fmtDur(d.elapsed) : '—'; $('fPoi').textContent = d.pois.length;
+  show($('fDelegRow'), isAdmin());
+  const apply = (keep) => {
+    const def = delegDefaults(isAdmin() ? $('fDeleg').value : S.session.project_id);
+    fillCommunes(def.communes);
+    if (!keep) { $('fRegion').value = def.region || ''; fillDepts(def.dept); }
+  };
   if (isAdmin()) {
     $('fDeleg').innerHTML = (S.session.projects || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
     $('fDeleg').value = f.project_id || S.session.project_id || S.session.projects?.[0]?.id;
-    const pick = () => fillCommunes((S.session.projects || []).find(p => p.id == $('fDeleg').value)?.communes);
-    $('fDeleg').onchange = pick; pick();
-  } else fillCommunes(S.session.communes);
-  for (const [k, id] of [['name','fName'],['commune','fCommune'],['equipe','fEquipe'],['agents','fAgents'],['vehicule','fVehicule'],['immat','fImmat'],['mode_collecte','fMode'],['type_balayage','fType'],['heure_debut','fH1'],['heure_fin','fH2'],['observation','fObs']]) $(id).value = f[k] ?? '';
+    $('fDeleg').onchange = () => apply(false);
+  }
+  apply(!!f.region);
+  if (f.region) { $('fRegion').value = f.region; fillDepts(f.departement); }
+  $('fCommune').value = f.commune || ''; $('fName').value = f.name || ''; $('fFreq').value = f.frequence || '';
+  $('fRot').value = f.rotation ?? ''; $('fShift').value = f.shift || '';
   $('fJours').querySelectorAll('input').forEach(i => i.checked = (f.jours || []).includes(i.value));
   $('fErr').textContent = ''; show($('formSheet'));
 }
 function readForm() {
   const v = id => $(id).value.trim();
-  return {name:v('fName'), commune:v('fCommune'), equipe:v('fEquipe'), agents:v('fAgents') ? +v('fAgents') : null,
-    vehicule:v('fVehicule'), immat:v('fImmat'), mode_collecte:v('fMode'), type_balayage:v('fType'),
-    heure_debut:v('fH1'), heure_fin:v('fH2'), observation:v('fObs'),
+  return {region:v('fRegion'), departement:v('fDept'), commune:v('fCommune'), name:v('fName'), frequence:v('fFreq'),
+    rotation:v('fRot') ? parseInt(v('fRot'), 10) : null, shift:v('fShift'),
     jours:[...$('fJours').querySelectorAll('input:checked')].map(i => i.value),
     project_id:isAdmin() ? +$('fDeleg').value : null};
 }
-$('bEnd').onclick = $('bEnd2').onclick = openForm;
-$('fBack').onclick = () => { S.draft.form = readForm(); saveDraft(); show($('formSheet'), false); };
-$('fDiscard').onclick = async () => {
-  if (!await confirmBox('Abandonner ce circuit ?', 'Le tracé, les repères et les photos de ce circuit seront effacés du téléphone.')) return;
-  for (const p of S.draft.pois) for (const id of p.photos) await DB.del('photos', id);
-  await DB.del('kv', 'draft'); S.draft = null; show($('formSheet'), false); clearInterval(S.timer); goHome();
-};
+$('fClose').onclick = () => show($('formSheet'), false);
 $('fSave').onclick = async () => {
   const f = readForm();
-  if (!f.name) { $('fErr').textContent = 'Le nom du circuit est obligatoire.'; return; }
-  if (!f.commune) { $('fErr').textContent = 'La commune est obligatoire.'; return; }
-  const d = S.draft; d.form = f; d.segs = d.segs.filter(s => s.length >= 2); d.state = 'done';
-  if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; }
-  await DB.set('queue', d.id, d); await DB.del('kv', 'draft');
-  S.draft = null; show($('formSheet'), false); clearInterval(S.timer); keepAwake(false);
-  toast(navigator.onLine ? 'Circuit enregistré, envoi en cours…' : 'Circuit enregistré sur le téléphone. Il sera envoyé au retour du réseau.', 5000);
-  await goHome(); sync();
+  const miss = [['region','la région'],['departement','le département'],['commune','la commune'],['name','le nom du circuit'],['frequence','la fréquence'],['shift','le shift']].filter(([k]) => !f[k]).map(([, l]) => l);
+  if (!(f.rotation >= 1)) miss.push('la rotation');
+  if (!f.jours.length) miss.push('au moins un jour');
+  if (miss.length) { $('fErr').textContent = 'À remplir : ' + miss.join(', ') + '.'; return; }
+  const d = await DB.get('queue', editId); if (!d) return;
+  d.form = f; d.status = 'enregistre';
+  await DB.set('queue', d.id, d); show($('formSheet'), false); await loadMine();
+  toast('Fiche enregistrée. Appuyez sur « Déployer » pour l\'envoyer sur la plateforme.', 5000);
 };
+$('fDelete').onclick = async () => {
+  if (!await confirmBox('Supprimer ce circuit ?', 'Le tracé, les repères et les photos de ce circuit seront effacés du téléphone. Cette action est définitive.')) return;
+  const d = await DB.get('queue', editId);
+  if (d) { for (const p of d.pois) for (const id of p.photos) await DB.del('photos', id); await DB.del('queue', d.id); }
+  show($('formSheet'), false); loadMine(); refreshQueue();
+};
+async function deploy(id) {
+  const d = await DB.get('queue', id); if (!d) return;
+  if (!await confirmBox('Déployer ce circuit ?', `« ${d.form.name} » sera envoyé sur la plateforme SIG SONAGED et visible dans le plugin QGIS.`)) return;
+  d.status = 'a_envoyer'; await DB.set('queue', d.id, d);
+  await loadMine(); refreshQueue();
+  if (navigator.onLine) sync(); else toast('Pas de réseau : le circuit sera déployé automatiquement au retour de la connexion.', 5000);
+}
 
 /* ================= Envoi vers la base ================= */
 let syncing = false;
@@ -689,7 +742,7 @@ async function sync() {
   syncing = true; $('bSync').disabled = true;
   let ok = 0, fail = '';
   try {
-    for (const item of await DB.all('queue')) {
+    for (const item of (await DB.all('queue')).filter(x => stOf(x) === 'a_envoyer')) {
       try {
         item.uploaded = item.uploaded || {};
         for (const p of item.pois) for (const id of p.photos) if (!item.uploaded[id]) {
@@ -697,10 +750,10 @@ async function sync() {
           if (blob) { item.uploaded[id] = await uploadPhoto(blob, item.id); await DB.set('queue', item.id, item); }
         }
         const pts = item.segs.flat(), accs = item.accs.filter(Number.isFinite);
+        const f = item.form;
         const attrs = {
-          equipe:item.form.equipe || null, nb_agents:item.form.agents, jours:item.form.jours, heure_debut:item.form.heure_debut || null, heure_fin:item.form.heure_fin || null,
-          observation:item.form.observation || null, collecte_le:new Date(item.created).toISOString(),
-          ...(item.kind === 'collecte' ? {vehicule:item.form.vehicule || null, immatriculation:item.form.immat || null, mode_collecte:item.form.mode_collecte || null} : {type_balayage:item.form.type_balayage || null}),
+          region:f.region || null, departement:f.departement || null, frequence:f.frequence || null, rotation:f.rotation ?? null,
+          jours:f.jours || [], shift:f.shift || null, collecte_le:new Date(item.created).toISOString(),
           reperes:item.pois.map(p => ({type:p.type, lon:p.lon, lat:p.lat, observation:p.note || null, photos:p.photos.map(id => item.uploaded[id]).filter(Boolean), heure:new Date(p.t).toISOString()})),
           trace:{mode:item.mode === 'man' ? 'manuel' : 'gps', nb_points:pts.length, duree_s:Math.round(item.elapsed), precision_moy_m:accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null,
                  debut:pts.length && pts[0][2] ? new Date(pts[0][2]).toISOString() : null, fin:pts.length && pts.at(-1)[2] ? new Date(pts.at(-1)[2]).toISOString() : null},
@@ -709,13 +762,13 @@ async function sync() {
         const r = await rpc('web_submit_route', {p_token:S.session.token, p_kind:item.kind, p_name:item.form.name, p_commune:item.form.commune, p_geojson:geo, p_attributes:attrs, p_client_uuid:item.id, p_project_id:item.form.project_id});
         await DB.del('queue', item.id);
         for (const p of item.pois) for (const id of p.photos) await DB.del('photos', id);
-        ok++; toast(`Circuit « ${item.form.name} » envoyé : code ${r.code}`, 5000);
+        ok++; toast(`Circuit « ${item.form.name} » déployé sur la plateforme : code ${r.code}`, 5000);
       } catch (e) { fail = e.message; if (!S.session) break; }
     }
   } finally {
     syncing = false; $('bSync').disabled = false;
     if (fail) toast('Envoi incomplet : ' + fail + '. Nouvel essai au retour du réseau.', 6000);
-    if (!$('home').classList.contains('hide')) { refreshQueue(); if (ok) loadMine(); }
+    if (!$('home').classList.contains('hide')) { refreshQueue(); loadMine(); }
   }
 }
 $('bSync').onclick = () => navigator.onLine ? sync() : toast('Pas de réseau : l\'envoi se fera automatiquement au retour de la connexion.');
