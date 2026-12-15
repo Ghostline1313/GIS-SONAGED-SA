@@ -89,9 +89,11 @@ h2{font-size:20px;margin:0 0 6px}
 .list{list-style:none;margin:0;padding:0}
 .list li{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .list li:first-child{border-top:0}
-.tag{flex:none;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--gl);color:var(--g)}
+.tag{flex:none;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:#d9f2e3;color:#0b5d3b}
 .tag.bal{background:#f6e7cf;color:#7a4b00}.tag.att{background:#fff4cf;color:#6b5200}
 .list .t{flex:1}.list .t b{display:block}.list .t small{color:var(--mut)}
+.list li.open{cursor:pointer}.list li.open::after{content:'›';font-size:26px;color:var(--mut);line-height:1}
+#vmap{height:58vh;border-radius:14px;margin:10px 0;background:#dfe6e2}
 .draft{border:2px dashed var(--y)}
 </style>
 <section id="home" class="hide">
@@ -133,7 +135,7 @@ h2{font-size:20px;margin:0 0 6px}
   <div class="top"><button class="btn sec" id="bBack" style="min-height:40px;padding:0 12px" aria-label="Retour à l'accueil">←</button><div><b id="rTitle">Nouveau circuit</b><small id="rSub"></small></div><div class="sp"></div><span class="net" id="net2">En ligne</span></div>
   <div class="mapbox">
     <div id="map"></div>
-    <div class="hud"><span class="pill" id="pAcc">GPS : recherche…</span><span class="pill hide" id="pState"></span></div>
+    <div class="hud"><span class="pill" id="pAcc">GPS : recherche…</span><span class="pill hide" id="pState"></span><span class="pill bad hide" id="pWeak" style="flex-basis:100%;border-radius:12px;font-weight:600"></span></div>
     <div class="fab" style="bottom:12px"><button id="bLayer" title="Plan / Satellite" aria-label="Changer de fond de carte">Sat</button><button id="bCenter" title="Me centrer" aria-label="Centrer sur ma position">◎</button></div>
   </div>
   <div class="panel">
@@ -258,6 +260,12 @@ h2{font-size:20px;margin:0 0 6px}
     <div class="err" id="pwErr"></div>
     <div class="row" style="margin-top:12px"><button type="button" class="btn sec" id="pwLater">Plus tard</button><button class="btn" id="pwSave">Enregistrer</button></div>
   </form>
+</div></div>
+
+<div class="sheet hide" id="viewSheet"><div>
+  <h2 id="vTitle"></h2><div class="mut" id="vSub"></div>
+  <div id="vmap"></div>
+  <button class="btn sec" id="vClose" style="width:100%">Fermer</button>
 </div></div>
 
 <div class="sheet hide" id="confirmSheet"><div>
@@ -436,14 +444,38 @@ async function loadMine() {
   let rows = q.map(x => `<li><span class="tag att">À envoyer</span><div class="t"><b>${esc(x.form.name)}</b><small>${x.kind === 'collecte' ? 'Collecte' : 'Balayage'} · ${fmtLen(lineLen(x))} · ${fmtDate(x.created)}</small></div></li>`);
   try {
     const mine = await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
-    rows = rows.concat(mine.map(m => `<li><span class="tag ${m.kind === 'balayage' ? 'bal' : ''}">${m.kind === 'collecte' ? 'Collecte' : 'Balayage'}</span><div class="t"><b>${esc(m.name)}</b><small>${esc(m.code)} · ${esc(m.commune || '')} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''} · ${m.statut === 'a_valider' ? 'à valider' : esc(m.statut || '')}</small></div></li>`));
+    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-sub="${esc(m.code)} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}"><span class="tag ${m.kind === 'balayage' ? 'bal' : ''}">${m.kind === 'collecte' ? 'Collecte' : 'Balayage'}</span><div class="t"><b>${esc(m.name)}</b><small>${esc(m.code)} · ${esc(m.commune || '')} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''} · ${m.statut === 'a_valider' ? 'à valider' : esc(m.statut || '')}</small></div></li>`));
   } catch (e) { if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : la liste des circuits envoyés s\'affichera au retour du réseau.</li>'); }
   $('myList').innerHTML = rows.length ? rows.join('') : '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
 }
 
+/* ----- Voir le tracé d'un circuit envoyé ----- */
+let vmap, vlayer;
+async function openView(li) {
+  $('vTitle').textContent = li.dataset.name; $('vSub').textContent = li.dataset.sub; show($('viewSheet'));
+  if (!vmap) {
+    vmap = L.map('vmap', {zoomControl:true}).setView([14.69, -17.44], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(vmap);
+    vlayer = L.layerGroup().addTo(vmap);
+  }
+  vlayer.clearLayers(); setTimeout(() => vmap.invalidateSize(), 60);
+  try {
+    const r = await rpc('web_route_geom', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
+    if (!r) { toast('Tracé introuvable'); return; }
+    const col = li.dataset.kind === 'collecte' ? '#0b5d3b' : '#b36b00';
+    L.geoJSON(r.geometry, {style:{color:'#fff', weight:9, opacity:.9}}).addTo(vlayer);
+    const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}}).addTo(vlayer);
+    for (const p of r.reperes || []) L.circleMarker([p.lat, p.lon], {radius:8, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.type.replace('_',' '))).addTo(vlayer);
+    setTimeout(() => { vmap.invalidateSize(); vmap.fitBounds(gl.getBounds().pad(.15)); }, 80);
+  } catch (e) { toast(e.message); }
+}
+$('myList').addEventListener('click', e => { const li = e.target.closest('li.open'); if (li) openView(li); });
+$('myList').addEventListener('keydown', e => { const li = e.target.closest('li.open'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openView(li); } });
+$('vClose').onclick = () => show($('viewSheet'), false);
+
 /* ================= Brouillon ================= */
 function newDraft(kind) {
-  return {id:uuid(), kind, created:Date.now(), mode:'gps', state:'idle', segs:[[]], pois:[], elapsed:0, runStart:null, accs:[], form:{}};
+  return {id:uuid(), kind, created:Date.now(), mode:'gps', state:'idle', segs:[[]], raw:[], pois:[], elapsed:0, runStart:null, accs:[], form:{}};
 }
 let saveT;
 function saveDraft() { clearTimeout(saveT); saveT = setTimeout(() => S.draft && DB.set('kv', 'draft', S.draft), 400); }
@@ -475,6 +507,10 @@ function draw() {
   const d = S.draft; if (!d || !map) return;
   lineL.clearLayers(); poiL.clearLayers();
   const col = d.kind === 'collecte' ? '#0b5d3b' : '#b36b00';
+  // Trajet GPS brut (toutes les positions reçues, même imprécises) en pointillé
+  if (d.mode === 'gps' && (d.raw || []).length > 1) L.polyline(d.raw.map(p => [p[1], p[0]]), {color:'#1565c0', weight:3, opacity:.7, dashArray:'6 8'}).addTo(lineL);
+  const first = d.segs.find(s => s.length)?.[0];
+  if (first) L.circleMarker([first[1], first[0]], {radius:7, color:'#fff', weight:3, fillColor:'#2e7d32', fillOpacity:1}).bindTooltip('Départ').addTo(lineL);
   for (const s of d.segs) if (s.length) {
     L.polyline(s.map(p => [p[1], p[0]]), {color:'#fff', weight:9, opacity:.9}).addTo(lineL);
     L.polyline(s.map(p => [p[1], p[0]]), {color:col, weight:5}).addTo(lineL);
@@ -509,10 +545,15 @@ function updCtl() {
   show($('bStart'), st !== 'rec'); show($('bPause'), st === 'rec');
   const p = $('pState'); show(p, st !== 'idle');
   p.textContent = st === 'rec' ? '● Enregistrement' : 'En pause'; p.className = 'pill ' + (st === 'rec' ? 'bad' : 'mid');
+  if (st !== 'rec') show($('pWeak'), false);
 }
 $('bStart').onclick = () => {
   const d = S.draft; if (d.state === 'pause' && d.segs.at(-1).length) d.segs.push([]);
-  d.state = 'rec'; d.runStart = Date.now(); followMe = true; updCtl(); saveDraft(); keepAwake(true);
+  d.state = 'rec'; d.runStart = Date.now(); followMe = true; updCtl(); keepAwake(true);
+  // Point de départ = position actuelle si elle est assez précise et récente
+  const f = S.lastFix;
+  if (f && f[3] <= GPS_MAX_ACC && Date.now() - f[2] < 15000 && !d.segs.at(-1).length) { d.segs.at(-1).push(f); d.accs.push(f[3]); (d.raw = d.raw || []).push(f); }
+  draw(); saveDraft();
   if (!S.lastFix) toast('En attente du signal GPS… Restez à l\'extérieur, à découvert.');
 };
 function pauseRec() { const d = S.draft; if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; } d.state = 'pause'; updCtl(); saveDraft(); keepAwake(false); }
@@ -541,9 +582,19 @@ function onFix(pos) {
     else { meL.setLatLng(ll); accL.setLatLng(ll).setRadius(c.accuracy); if (followMe) map.panTo(ll, {animate:true}); }
   }
   const d = S.draft;
-  if (d && d.mode === 'gps' && d.state === 'rec' && c.accuracy <= GPS_MAX_ACC) {
-    const seg = d.segs.at(-1), last = seg.at(-1);
-    if (!last || dist(last, pt) >= Math.max(GPS_MIN_STEP, c.accuracy / 3)) { seg.push(pt); d.accs.push(Math.round(c.accuracy)); draw(); saveDraft(); }
+  const recording = d && d.mode === 'gps' && d.state === 'rec';
+  const weak = recording && c.accuracy > GPS_MAX_ACC;
+  show($('pWeak'), weak);
+  if (weak) $('pWeak').textContent = `Signal GPS trop faible (± ${Math.round(c.accuracy)} m) : ces positions ne sont pas retenues dans le circuit (seuil ${GPS_MAX_ACC} m). Sortez à découvert, ou utilisez « Tracé à la main ».`;
+  if (recording) {
+    d.raw = d.raw || [];
+    const lr = d.raw.at(-1);
+    if (!lr || dist(lr, pt) >= 2) { d.raw.push(pt); if (d.raw.length > 20000) d.raw.shift(); }
+    if (!weak) {
+      const seg = d.segs.at(-1), last = seg.at(-1);
+      if (!last || dist(last, pt) >= Math.max(GPS_MIN_STEP, c.accuracy / 3)) { seg.push(pt); d.accs.push(Math.round(c.accuracy)); }
+    }
+    draw(); saveDraft();
   }
 }
 async function keepAwake(on) {
