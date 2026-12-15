@@ -1,6 +1,6 @@
 {
-  "name": "Collecte Circuits SONAGED",
-  "short_name": "Circuits SONAGED",
+  "name": "SN Collecte SONAGED",
+  "short_name": "SN Collecte",
   "description": "Relevé terrain des circuits de collecte et de balayage – SONAGED / DSI-SIG",
   "lang": "fr",
   "start_url": "./index.html",
