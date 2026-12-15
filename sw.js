@@ -1,5 +1,5 @@
 // Service worker : garde l'application et les fonds de carte déjà vus disponibles hors connexion.
-const APP = 'collecte-app-v8';
+const APP = 'collecte-app-v9';
 const TILES = 'collecte-tiles-v1';
 const MAX_TILES = 3000;
 const SHELL = [
@@ -38,8 +38,10 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Application : réseau d'abord (pour les mises à jour), cache si hors ligne
-  e.respondWith(fetch(req).then(res => {
+  // Application : réseau d'abord (pour les mises à jour), cache si hors ligne.
+  // Les fichiers de l'appli sont revalidés auprès du serveur à chaque fois (pas de cache HTTP de 10 min).
+  const net = url.origin === location.origin ? fetch(new Request(req, {cache: 'no-cache'})) : fetch(req);
+  e.respondWith(net.then(res => {
     if (res.ok && (url.origin === location.origin || url.hostname === 'cdnjs.cloudflare.com' || url.hostname.includes('fonts.g'))) {
       const copy = res.clone(); caches.open(APP).then(c => c.put(req, copy));
     }

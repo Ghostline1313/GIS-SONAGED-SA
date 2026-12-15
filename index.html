@@ -825,10 +825,51 @@ async function sync() {
 $('bSync').onclick = () => navigator.onLine ? sync() : toast('Pas de réseau : l\'envoi se fera automatiquement au retour de la connexion.');
 setInterval(() => { if (navigator.onLine) sync(); }, 60000);
 
+/* ================= Mises à jour automatiques =================
+   Chaque modification publiée sur GitHub est détectée (empreinte ETag de index.html)
+   et l'appli se recharge seule, sans réinstallation, dès que l'agent n'est pas en train de
+   saisir ou d'enregistrer un circuit (le brouillon est toujours sauvegardé avant). */
+let verRef = null, updPending = false;
+async function remoteVersion() {
+  const r = await fetch('index.html', {method:'HEAD', cache:'no-store'});
+  return r.ok ? (r.headers.get('etag') || r.headers.get('last-modified')) : null;
+}
+function canReload() {
+  if (!$('rec').classList.contains('hide')) return false;                       // écran d'enregistrement
+  if (document.querySelector('.sheet:not(.hide)')) return false;                // formulaire ouvert
+  if (syncing) return false;                                                    // envoi en cours
+  const a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return false;
+  return true;
+}
+async function applyUpdate() {
+  if (!updPending || !canReload()) return;
+  if (S.draft) await DB.set('kv', 'draft', S.draft);
+  toast('Nouvelle version de SN Collecte : mise à jour…', 2000);
+  setTimeout(() => location.reload(), 800);
+}
+async function checkUpdate() {
+  if (!navigator.onLine || updPending) return applyUpdate();
+  try {
+    navigator.serviceWorker?.getRegistration().then(r => r && r.update()).catch(() => {});
+    const v = await remoteVersion(); if (!v) return;
+    if (verRef === null) { verRef = v; return; }
+    if (v !== verRef) { updPending = true; applyUpdate(); }
+  } catch {}
+}
+function initAutoUpdate() {
+  if ('serviceWorker' in navigator && location.protocol === 'https:')
+    navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).catch(() => {});
+  checkUpdate();
+  setInterval(checkUpdate, 5 * 60000);                                           // toutes les 5 min
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+  window.addEventListener('online', checkUpdate);
+  document.addEventListener('click', () => { if (updPending) setTimeout(applyUpdate, 300); }, true);
+}
+
 /* ================= Démarrage ================= */
 (async () => {
   updNet();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  initAutoUpdate();
   S.session = await DB.get('kv', 'session');
   if (S.session && new Date(S.session.expires_at) < new Date()) { S.session = null; await DB.del('kv', 'session'); }
   if (!S.session) return showScreen('login');
