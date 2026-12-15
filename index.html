@@ -65,8 +65,14 @@ h2{font-size:20px;margin:0 0 6px}
     <input id="lPass" type="password" autocomplete="current-password" required>
     <button class="btn" id="bLogin">Se connecter</button>
     <div class="err" id="lErr"></div>
+    <button type="button" class="link" id="bForgot">Mot de passe oublié ?</button>
   </form>
 </section>
+<style>
+.link{display:block;margin:14px auto 0;min-height:44px;padding:0 10px;border:0;background:none;color:var(--g2);font-weight:700;text-decoration:underline;cursor:pointer}
+@media(prefers-color-scheme:dark){.link{color:#7fd3a6}}
+.okmsg{background:var(--gl);border-radius:12px;padding:12px;font-weight:600;margin-top:12px}
+</style>
 
 <!-- ===== Accueil ===== -->
 <style>
@@ -91,7 +97,7 @@ h2{font-size:20px;margin:0 0 6px}
 <section id="home" class="hide">
   <div class="top"><div><b>Collecte Circuits</b><small id="hDeleg"></small></div><div class="sp"></div><span class="net" id="net1">En ligne</span></div>
   <div class="wrap">
-    <div class="card who"><div><b id="hName"></b><div class="mut" id="hRole"></div></div><button class="btn sec" id="bLogout">Déconnexion</button></div>
+    <div class="card who"><div><b id="hName"></b><div class="mut" id="hRole"></div><button type="button" class="link" id="bPw" style="margin:4px 0 0;padding:0;min-height:32px;text-align:left">Changer mon mot de passe</button></div><button class="btn sec" id="bLogout">Déconnexion</button></div>
     <div class="card draft hide" id="draftCard"><b>Un circuit est en cours d'enregistrement</b><p class="mut" id="draftInfo"></p><button class="btn warn" id="bResume">Reprendre le circuit</button></div>
     <div class="kinds">
       <button class="kind col" data-kind="collecte"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1 15V7h12v8M13 10h5l4 4v1h-9"/><circle cx="6" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg><b>Circuit de collecte</b><span>Tournée camion / ramassage</span></button>
@@ -223,6 +229,37 @@ h2{font-size:20px;margin:0 0 6px}
   <button class="btn sec" id="fDiscard" style="width:100%;margin-top:10px;color:var(--r)">Abandonner ce circuit</button>
 </div></div>
 
+<div class="sheet hide" id="forgotSheet"><div>
+  <h2>Mot de passe oublié</h2>
+  <p class="mut">Votre demande est transmise aux administrateurs SIG (DSI-SIG). Ils réinitialisent votre mot de passe et vous communiquent un mot de passe provisoire, à changer à la connexion suivante.</p>
+  <form id="fForgot">
+    <label for="frUser">Matricule</label>
+    <input id="frUser" autocapitalize="characters" required placeholder="ex. 30094-23-SNG">
+    <label for="frMsg">Message (téléphone, délégation…)</label>
+    <textarea id="frMsg" maxlength="400" placeholder="Facultatif : comment vous joindre"></textarea>
+    <div class="err" id="frErr"></div>
+    <div class="okmsg hide" id="frOk">Demande envoyée. Un administrateur SIG va réinitialiser votre mot de passe.</div>
+    <div class="row" style="margin-top:16px"><button type="button" class="btn sec" id="frClose">Fermer</button><button class="btn" id="frSend">Envoyer la demande</button></div>
+  </form>
+</div></div>
+
+<div class="sheet hide" id="pwSheet"><div>
+  <h2>Changer votre mot de passe</h2>
+  <p class="mut" id="pwInfo">Pour votre première connexion, choisissez un mot de passe personnel. Il servira aussi pour le plugin QGIS et la plateforme SIG SONAGED.</p>
+  <form id="fPw">
+    <input type="text" autocomplete="username" id="pwUser" hidden>
+    <label for="pwOld">Mot de passe actuel</label>
+    <input id="pwOld" type="password" autocomplete="current-password" required>
+    <label for="pwNew">Nouveau mot de passe</label>
+    <input id="pwNew" type="password" autocomplete="new-password" required minlength="8">
+    <label for="pwNew2">Confirmer le nouveau mot de passe</label>
+    <input id="pwNew2" type="password" autocomplete="new-password" required>
+    <p class="mut">Au moins 8 caractères, avec des lettres et des chiffres.</p>
+    <div class="err" id="pwErr"></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn sec" id="pwLater">Plus tard</button><button class="btn" id="pwSave">Enregistrer</button></div>
+  </form>
+</div></div>
+
 <div class="sheet hide" id="confirmSheet"><div>
   <h2 id="cTitle"></h2><p id="cText"></p>
   <div class="row"><button class="btn sec" id="cNo">Non</button><button class="btn red" id="cYes">Oui</button></div>
@@ -326,11 +363,46 @@ $('fLogin').addEventListener('submit', async e => {
   try {
     const d = await rpc('web_login', {p_username:$('lUser').value.trim(), p_password:$('lPass').value, p_user_agent:navigator.userAgent});
     if (!d) throw new ApiError('Matricule ou mot de passe incorrect.');
-    S.session = d; await DB.set('kv', 'session', d); $('lPass').value = '';
+    S.session = d; await DB.set('kv', 'session', d);
     goHome(); sync();
+    if (d.must_change_password) { openPw(true); $('pwOld').value = $('lPass').value; }
+    $('lPass').value = '';
   } catch (err) { $('lErr').textContent = navigator.onLine ? err.message : 'Pas de connexion internet : la première connexion doit se faire en ligne.'; }
   finally { $('bLogin').disabled = false; }
 });
+/* ----- Mot de passe oublié ----- */
+$('bForgot').onclick = () => { $('frUser').value = $('lUser').value.trim(); $('frMsg').value = ''; $('frErr').textContent = ''; show($('frOk'), false); $('frSend').disabled = false; show($('forgotSheet')); };
+$('frClose').onclick = () => show($('forgotSheet'), false);
+$('fForgot').addEventListener('submit', async e => {
+  e.preventDefault(); $('frErr').textContent = '';
+  if (!navigator.onLine) { $('frErr').textContent = 'Pas de connexion internet. Réessayez quand le réseau revient.'; return; }
+  $('frSend').disabled = true;
+  try { await rpc('web_request_password_reset', {p_username:$('frUser').value.trim(), p_message:$('frMsg').value.trim()}); show($('frOk')); }
+  catch (err) { $('frErr').textContent = err.message; $('frSend').disabled = false; }
+});
+
+/* ----- Changement de mot de passe ----- */
+function openPw(forced) {
+  $('pwInfo').hidden = !forced; $('pwUser').value = S.session?.username || '';
+  for (const id of ['pwOld','pwNew','pwNew2']) $(id).value = '';
+  $('pwErr').textContent = ''; show($('pwSheet'));
+}
+$('bPw').onclick = () => openPw(false);
+$('pwLater').onclick = () => show($('pwSheet'), false);
+$('fPw').addEventListener('submit', async e => {
+  e.preventDefault(); $('pwErr').textContent = '';
+  const n = $('pwNew').value;
+  if (n !== $('pwNew2').value) { $('pwErr').textContent = 'Les deux nouveaux mots de passe ne sont pas identiques.'; return; }
+  if (n.length < 8 || !/[0-9]/.test(n) || !/[A-Za-z]/.test(n)) { $('pwErr').textContent = 'Au moins 8 caractères, avec des lettres et des chiffres.'; return; }
+  $('pwSave').disabled = true;
+  try {
+    await rpc('web_change_password', {p_token:S.session.token, p_old:$('pwOld').value, p_new:n});
+    S.session.must_change_password = false; await DB.set('kv', 'session', S.session);
+    show($('pwSheet'), false); toast('Mot de passe changé.');
+  } catch (err) { $('pwErr').textContent = err.message; }
+  finally { $('pwSave').disabled = false; }
+});
+
 function sessionExpired() { S.session = null; DB.del('kv', 'session'); toast('Session expirée : reconnectez-vous. Vos circuits non envoyés sont conservés.', 6000); showScreen('login'); }
 $('bLogout').onclick = async () => {
   const q = await DB.all('queue');
