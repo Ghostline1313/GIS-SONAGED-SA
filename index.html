@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b5d3b">
+<title>Collecte Circuits SONAGED</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--g:#0b5d3b;--g2:#0f7a4d;--gl:#e7f3ec;--y:#f2b705;--r:#c62828;--bg:#f4f6f5;--card:#fff;--ink:#14201a;--mut:#5d6b63;--line:#dde4df}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1511;--card:#16211b;--ink:#e8efe9;--mut:#9fb0a6;--line:#26352c;--gl:#173225}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hide{display:none!important}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:0;border-radius:12px;background:var(--g);color:#fff;font-weight:700;cursor:pointer}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.btn.sec{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+.btn.warn{background:var(--y);color:#241b00}.btn.red{background:var(--r)}
+.btn:disabled{opacity:.5}
+label{display:block;font-size:14px;font-weight:600;color:var(--mut);margin:12px 0 4px}
+input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);font-size:16px}
+textarea{min-height:80px}
+.top{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:var(--g);color:#fff}
+.top b{font-size:17px}.top small{display:block;opacity:.85;font-size:13px}
+.top .sp{flex:1}
+.net{font-size:12px;font-weight:700;padding:4px 9px;border-radius:99px;background:rgba(255,255,255,.18)}
+.net.off{background:var(--y);color:#241b00}
+.wrap{max-width:720px;margin:0 auto;padding:16px 14px calc(env(safe-area-inset-bottom) + 24px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h2{font-size:20px;margin:0 0 6px}
+.mut{color:var(--mut);font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);z-index:3000;max-width:92vw;background:#14201a;color:#fff;padding:12px 16px;border-radius:12px;font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+</style>
+</head>
+<body>
+
+<!-- ===== Connexion ===== -->
+<style>
+#login{min-height:100%;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(160deg,var(--g) 0 45%,var(--bg) 45%)}
+#login .card{width:100%;max-width:400px;padding:24px}
+.logo{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.logo svg{flex:none}
+.logo b{font-size:20px;display:block;line-height:1.1}
+#login .btn{width:100%;margin-top:18px}
+.err{color:var(--r);font-size:14px;margin-top:10px;font-weight:600}
+</style>
+<section id="login" class="hide">
+  <form class="card" id="fLogin" autocomplete="on">
+    <div class="logo">
+      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b5d3b"/><path d="M10 34 C16 20,22 30,28 18 S38 14,38 14" stroke="#f2b705" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="10" cy="34" r="4" fill="#fff"/><circle cx="38" cy="14" r="4" fill="#fff"/></svg>
+      <div><b>Collecte Circuits</b><span class="mut">SONAGED · DSI-SIG</span></div>
+    </div>
+    <p class="mut">Connectez-vous avec le même matricule et le même mot de passe que le plugin QGIS SONAGED REMONTE.</p>
+    <label for="lUser">Matricule</label>
+    <input id="lUser" autocomplete="username" autocapitalize="characters" required placeholder="ex. 30094-23-SNG">
+    <label for="lPass">Mot de passe</label>
+    <input id="lPass" type="password" autocomplete="current-password" required>
+    <button class="btn" id="bLogin">Se connecter</button>
+    <div class="err" id="lErr"></div>
+  </form>
+</section>
+
+<!-- ===== Accueil ===== -->
+<style>
+.who{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.who .btn{min-height:40px;padding:0 12px;font-size:14px}
+.kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.kind{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 16px;border-radius:16px;border:0;cursor:pointer;text-align:left;color:#fff;min-height:132px}
+.kind b{font-size:18px;line-height:1.15}.kind span{font-size:13px;opacity:.9}
+.kind.col{background:var(--g)}.kind.bal{background:#7a4b00}
+.kind svg{margin-bottom:auto}
+.queue{display:flex;align-items:center;gap:12px;background:#fff4cf;color:#3a2c00;border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.queue b{flex:1}
+.queue .btn{min-height:40px}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.tag{flex:none;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--gl);color:var(--g)}
+.tag.bal{background:#f6e7cf;color:#7a4b00}.tag.att{background:#fff4cf;color:#6b5200}
+.list .t{flex:1}.list .t b{display:block}.list .t small{color:var(--mut)}
+.draft{border:2px dashed var(--y)}
+</style>
+<section id="home" class="hide">
+  <div class="top"><div><b>Collecte Circuits</b><small id="hDeleg"></small></div><div class="sp"></div><span class="net" id="net1">En ligne</span></div>
+  <div class="wrap">
+    <div class="card who"><div><b id="hName"></b><div class="mut" id="hRole"></div></div><button class="btn sec" id="bLogout">Déconnexion</button></div>
+    <div class="card draft hide" id="draftCard"><b>Un circuit est en cours d'enregistrement</b><p class="mut" id="draftInfo"></p><button class="btn warn" id="bResume">Reprendre le circuit</button></div>
+    <div class="kinds">
+      <button class="kind col" data-kind="collecte"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1 15V7h12v8M13 10h5l4 4v1h-9"/><circle cx="6" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg><b>Circuit de collecte</b><span>Tournée camion / ramassage</span></button>
+      <button class="kind bal" data-kind="balayage"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M19 3 9 13M7 13l4 4-3 4H3l1-5z"/></svg><b>Circuit de balayage</b><span>Rue, axe, place</span></button>
+    </div>
+    <div class="queue hide" id="queueBox"><b id="queueTxt"></b><button class="btn" id="bSync">Envoyer</button></div>
+    <div class="card"><h2>Mes circuits</h2><ul class="list" id="myList"><li class="mut">Chargement…</li></ul></div>
+  </div>
+</section>
+
+<!-- ===== Enregistrement ===== -->
+<style>
+#rec{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+#rec .top{position:relative}
+#map{flex:1;min-height:200px;background:#dfe6e2}
+.hud{position:absolute;z-index:900;left:10px;right:10px;top:10px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.pill{pointer-events:auto;background:var(--card);color:var(--ink);border-radius:99px;padding:6px 12px;font-size:14px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.pill.ok{background:#d9f2e3;color:#0b5d3b}.pill.mid{background:#fff4cf;color:#6b5200}.pill.bad{background:#fde0e0;color:#8e1b1b}
+.mapbox{position:relative;flex:1;display:flex}
+.fab{position:absolute;z-index:900;right:10px;display:flex;flex-direction:column;gap:8px}
+.fab button{width:48px;height:48px;border-radius:12px;border:0;background:var(--card);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.2);font-weight:800;cursor:pointer}
+.panel{background:var(--card);border-top:1px solid var(--line);padding:12px 14px calc(env(safe-area-inset-bottom) + 12px)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;margin-bottom:10px}
+.stats b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.stats span{font-size:12px;color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row .btn{flex:1 1 30%}
+.panel .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.panel .row .btn{padding:0 10px}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:10px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;font-weight:700;cursor:pointer;color:var(--mut)}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+</style>
+<section id="rec" class="hide">
+  <div class="top"><button class="btn sec" id="bBack" style="min-height:40px;padding:0 12px" aria-label="Retour à l'accueil">←</button><div><b id="rTitle">Nouveau circuit</b><small id="rSub"></small></div><div class="sp"></div><span class="net" id="net2">En ligne</span></div>
+  <div class="mapbox">
+    <div id="map"></div>
+    <div class="hud"><span class="pill" id="pAcc">GPS : recherche…</span><span class="pill hide" id="pState"></span></div>
+    <div class="fab" style="bottom:12px"><button id="bLayer" title="Plan / Satellite" aria-label="Changer de fond de carte">Sat</button><button id="bCenter" title="Me centrer" aria-label="Centrer sur ma position">◎</button></div>
+  </div>
+  <div class="panel">
+    <div class="seg" role="tablist"><button id="mGps" class="on">Tracé GPS</button><button id="mMan">Tracé à la main</button></div>
+    <div class="stats"><div><b id="sLen">0 m</b><span>Longueur</span></div><div><b id="sTime">00:00</b><span>Durée</span></div><div><b id="sPts">0</b><span>Points · <span id="sPoi">0</span> repères</span></div></div>
+    <div class="row" id="ctlGps">
+      <button class="btn" id="bStart">▶ Démarrer</button>
+      <button class="btn warn hide" id="bPause">❚❚ Pause</button>
+      <button class="btn sec" id="bPoi">+ Repère / photo</button>
+      <button class="btn red" id="bEnd">■ Terminer</button>
+    </div>
+    <div class="row hide" id="ctlMan">
+      <button class="btn sec" id="bUndo">↶ Annuler point</button>
+      <button class="btn sec" id="bNewSeg">Nouveau tronçon</button>
+      <button class="btn sec" id="bPoi2">+ Repère / photo</button>
+      <button class="btn red" id="bEnd2">■ Terminer</button>
+    </div>
+    <p class="mut" id="manHint" style="margin:8px 0 0" hidden>Touchez la carte pour poser les points du circuit, dans l'ordre du parcours.</p>
+  </div>
+</section>
+
+<!-- ===== Feuilles (repère, fiche) ===== -->
+<style>
+.sheet{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{width:100%;max-width:640px;max-height:92vh;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.sum{display:flex;gap:16px;flex-wrap:wrap;background:var(--gl);border-radius:12px;padding:10px 12px;margin:8px 0}
+.sum b{font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{margin:0;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:99px;padding:6px 10px;font-weight:600;color:var(--ink)}
+.chips input{width:auto;min-height:0}
+</style>
+<div class="sheet hide" id="poiSheet"><div>
+  <h2>Ajouter un repère</h2>
+  <p class="mut">Il est placé à votre position actuelle (ou au centre de la carte en tracé à la main).</p>
+  <label for="poiType">Type</label>
+  <select id="poiType">
+    <option value="point_collecte">Point de collecte / regroupement</option>
+    <option value="bac">Bac / conteneur</option>
+    <option value="depot_sauvage">Dépôt sauvage</option>
+    <option value="debut">Début du circuit</option>
+    <option value="fin">Fin du circuit</option>
+    <option value="obstacle">Obstacle / voie impraticable</option>
+    <option value="autre">Autre observation</option>
+  </select>
+  <label for="poiNote">Observation</label>
+  <textarea id="poiNote" placeholder="Facultatif"></textarea>
+  <label>Photos</label>
+  <span class="btn sec filebtn">📷 Prendre / choisir une photo<input type="file" accept="image/*" capture="environment" id="poiFile" multiple></span>
+  <div class="thumbs" id="poiThumbs"></div>
+  <div class="row" style="margin-top:16px"><button class="btn sec" id="poiCancel">Annuler</button><button class="btn" id="poiOk">Ajouter le repère</button></div>
+</div></div>
+
+<div class="sheet hide" id="formSheet"><div>
+  <h2>Fiche du circuit</h2>
+  <div class="sum"><span>Longueur <b id="fLen"></b></span><span>Durée <b id="fDur"></b></span><span>Repères <b id="fPoi"></b></span></div>
+  <div id="fDelegBox" class="hide"><label for="fDeleg">Délégation</label><select id="fDeleg"></select></div>
+  <label for="fName">Nom du circuit *</label>
+  <input id="fName" placeholder="ex. Avenue Blaise Diagne – Marché Tilène">
+  <label for="fCommune">Commune *</label>
+  <input id="fCommune" list="communes" placeholder="Commune">
+  <datalist id="communes"></datalist>
+  <div class="grid2">
+    <div><label for="fEquipe">Équipe / chef d'équipe</label><input id="fEquipe"></div>
+    <div><label for="fAgents">Nombre d'agents</label><input id="fAgents" type="number" min="0" inputmode="numeric"></div>
+  </div>
+  <div id="colFields">
+    <div class="grid2">
+      <div><label for="fVehicule">Véhicule</label><select id="fVehicule"><option value="">—</option><option>Benne tasseuse</option><option>Camion plateau</option><option>Ampliroll</option><option>Tracteur + remorque</option><option>Charrette</option><option>Tricycle</option><option>Autre</option></select></div>
+      <div><label for="fImmat">Immatriculation</label><input id="fImmat" autocapitalize="characters"></div>
+    </div>
+    <label for="fMode">Mode de collecte</label>
+    <select id="fMode"><option value="">—</option><option>Porte à porte</option><option>Points de regroupement</option><option>Bacs / conteneurs</option><option>Mixte</option></select>
+  </div>
+  <div id="balFields" class="hide">
+    <label for="fType">Type de balayage</label>
+    <select id="fType"><option value="">—</option><option>Manuel</option><option>Mécanique</option><option>Mixte</option></select>
+  </div>
+  <label>Jours de passage</label>
+  <div class="chips" id="fJours"></div>
+  <div class="grid2">
+    <div><label for="fH1">Heure de début</label><input id="fH1" type="time"></div>
+    <div><label for="fH2">Heure de fin</label><input id="fH2" type="time"></div>
+  </div>
+  <label for="fObs">Observations</label>
+  <textarea id="fObs"></textarea>
+  <div class="err" id="fErr"></div>
+  <div class="row" style="margin-top:16px"><button class="btn sec" id="fBack">Continuer le tracé</button><button class="btn" id="fSave">Enregistrer le circuit</button></div>
+  <button class="btn sec" id="fDiscard" style="width:100%;margin-top:10px;color:var(--r)">Abandonner ce circuit</button>
+</div></div>
+
+<div class="sheet hide" id="confirmSheet"><div>
+  <h2 id="cTitle"></h2><p id="cText"></p>
+  <div class="row"><button class="btn sec" id="cNo">Non</button><button class="btn red" id="cYes">Oui</button></div>
+</div></div>
+
+<div class="toast hide" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+/* ================= Configuration ================= */
+const SB_URL = 'https://ffbrcfsulzdhjibhycqe.supabase.co';
+const SB_KEY = 'sb_publishable_j_s2VTvRaROD2kG2D6ZkcA_ql__FOiu';
+const GPS_MAX_ACC = 30;     // m : points GPS moins précis ignorés
+const GPS_MIN_STEP = 5;     // m : distance mini entre 2 points
+const JOURS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+
+/* ================= Utilitaires ================= */
+const $ = id => document.getElementById(id);
+const show = (el, on = true) => el.classList.toggle('hide', !on);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c == 'x' ? r : (r&3|8)).toString(16); }));
+let toastT;
+function toast(msg, ms = 3500) { const t = $('toast'); t.textContent = msg; show(t); clearTimeout(toastT); toastT = setTimeout(() => show(t, false), ms); }
+function confirmBox(title, text) {
+  return new Promise(res => {
+    $('cTitle').textContent = title; $('cText').textContent = text; show($('confirmSheet'));
+    const done = v => { show($('confirmSheet'), false); $('cYes').onclick = $('cNo').onclick = null; res(v); };
+    $('cYes').onclick = () => done(true); $('cNo').onclick = () => done(false);
+  });
+}
+function dist(a, b) { // [lon,lat] en mètres (haversine)
+  const R = 6371008.8, r = Math.PI / 180;
+  const dLa = (b[1]-a[1])*r, dLo = (b[0]-a[0])*r;
+  const h = Math.sin(dLa/2)**2 + Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+const fmtLen = m => m >= 1000 ? (m/1000).toFixed(2).replace('.', ',') + ' km' : Math.round(m) + ' m';
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; return (h ? h + ':' : '') + String(m).padStart(2,'0') + ':' + String(x).padStart(2,'0'); };
+const fmtDate = d => new Date(d).toLocaleDateString('fr-FR', {day:'2-digit', month:'short'}) + ' ' + new Date(d).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+
+/* ================= Stockage local (IndexedDB) ================= */
+const DB = (() => {
+  let dbp, mem = {kv:new Map(), queue:new Map(), photos:new Map()};
+  try {
+    dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('sonaged-collecte', 1);
+      r.onupgradeneeded = () => ['kv','queue','photos'].forEach(s => r.result.createObjectStore(s));
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }).catch(() => null);
+  } catch { dbp = Promise.resolve(null); }
+  async function op(store, mode, fn) {
+    const db = await dbp;
+    if (!db) return fn(null, mem[store]);
+    return new Promise((res, rej) => {
+      const tx = db.transaction(store, mode), st = tx.objectStore(store); let out;
+      const r = fn(st); if (r) r.onsuccess = () => out = r.result;
+      tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error);
+    });
+  }
+  return {
+    get: (s, k) => op(s, 'readonly', (st, m) => st ? st.get(k) : m.get(k)),
+    set: (s, k, v) => op(s, 'readwrite', (st, m) => st ? st.put(v, k) : void m.set(k, v)),
+    del: (s, k) => op(s, 'readwrite', (st, m) => st ? st.delete(k) : void m.delete(k)),
+    all: s => op(s, 'readonly', (st, m) => st ? st.getAll() : [...m.values()]),
+  };
+})();
+
+/* ================= API Supabase ================= */
+class ApiError extends Error {}
+async function rpc(fn, args) {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers:{'apikey':SB_KEY, 'Content-Type':'application/json'}, body:JSON.stringify(args)});
+  const txt = await r.text(); let data = null; try { data = txt ? JSON.parse(txt) : null; } catch {}
+  if (!r.ok) {
+    const msg = data?.message || txt || ('Erreur ' + r.status);
+    if (/SESSION_EXPIREE|COMPTE_INACTIF/.test(msg)) { sessionExpired(); throw new ApiError('Session expirée : reconnectez-vous.'); }
+    throw new ApiError(msg);
+  }
+  return data;
+}
+async function uploadPhoto(blob, circuitId) {
+  const fd = new FormData(); fd.append('file', blob, 'photo.jpg'); fd.append('circuit', circuitId);
+  const r = await fetch(`${SB_URL}/functions/v1/collecte-photo`, {method:'POST', headers:{'apikey':SB_KEY, 'x-session-token':S.session.token}, body:fd});
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { sessionExpired(); throw new ApiError('Session expirée : reconnectez-vous.'); }
+  if (!r.ok) throw new ApiError(d.error || 'Échec envoi photo');
+  return d.path;
+}
+
+/* ================= État ================= */
+const S = { session:null, draft:null, watch:null, lastFix:null, wake:null, timer:null, pendingPhotos:[] };
+
+/* ================= Réseau ================= */
+function updNet() { for (const id of ['net1','net2']) { const e = $(id); e.textContent = navigator.onLine ? 'En ligne' : 'Hors ligne'; e.classList.toggle('off', !navigator.onLine); } }
+addEventListener('online', () => { updNet(); sync(); });
+addEventListener('offline', updNet);
+
+/* ================= Connexion ================= */
+$('fLogin').addEventListener('submit', async e => {
+  e.preventDefault(); $('lErr').textContent = ''; $('bLogin').disabled = true;
+  try {
+    const d = await rpc('web_login', {p_username:$('lUser').value.trim(), p_password:$('lPass').value, p_user_agent:navigator.userAgent});
+    if (!d) throw new ApiError('Matricule ou mot de passe incorrect.');
+    S.session = d; await DB.set('kv', 'session', d); $('lPass').value = '';
+    goHome(); sync();
+  } catch (err) { $('lErr').textContent = navigator.onLine ? err.message : 'Pas de connexion internet : la première connexion doit se faire en ligne.'; }
+  finally { $('bLogin').disabled = false; }
+});
+function sessionExpired() { S.session = null; DB.del('kv', 'session'); toast('Session expirée : reconnectez-vous. Vos circuits non envoyés sont conservés.', 6000); showScreen('login'); }
+$('bLogout').onclick = async () => {
+  const q = await DB.all('queue');
+  if (q.length && !await confirmBox('Se déconnecter ?', `${q.length} circuit(s) ne sont pas encore envoyés. Ils restent sur ce téléphone et partiront à la prochaine connexion.`)) return;
+  try { await rpc('web_logout', {p_token:S.session.token}); } catch {}
+  S.session = null; await DB.del('kv', 'session'); showScreen('login');
+};
+
+/* ================= Écrans ================= */
+function showScreen(n) { for (const s of ['login','home','rec']) show($(s), s === n); }
+function isAdmin() { return /^ADMIN/.test(S.session?.role || ''); }
+async function goHome() {
+  stopGps(); showScreen('home');
+  const u = S.session;
+  $('hName').textContent = [u.prenom, u.nom].filter(Boolean).join(' ') || u.username;
+  $('hRole').textContent = `${u.role} · ${u.username}`;
+  $('hDeleg').textContent = u.project_name || 'National';
+  const d = await DB.get('kv', 'draft');
+  show($('draftCard'), !!d);
+  if (d) $('draftInfo').textContent = `${d.kind === 'collecte' ? 'Collecte' : 'Balayage'} · ${fmtLen(lineLen(d))} · ${d.pois.length} repère(s) · commencé ${fmtDate(d.created)}`;
+  refreshQueue(); loadMine();
+}
+async function refreshQueue() {
+  const q = await DB.all('queue');
+  show($('queueBox'), q.length > 0);
+  $('queueTxt').textContent = `${q.length} circuit(s) en attente d'envoi`;
+  return q;
+}
+async function loadMine() {
+  const q = await DB.all('queue');
+  let rows = q.map(x => `<li><span class="tag att">À envoyer</span><div class="t"><b>${esc(x.form.name)}</b><small>${x.kind === 'collecte' ? 'Collecte' : 'Balayage'} · ${fmtLen(lineLen(x))} · ${fmtDate(x.created)}</small></div></li>`);
+  try {
+    const mine = await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
+    rows = rows.concat(mine.map(m => `<li><span class="tag ${m.kind === 'balayage' ? 'bal' : ''}">${m.kind === 'collecte' ? 'Collecte' : 'Balayage'}</span><div class="t"><b>${esc(m.name)}</b><small>${esc(m.code)} · ${esc(m.commune || '')} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''} · ${m.statut === 'a_valider' ? 'à valider' : esc(m.statut || '')}</small></div></li>`));
+  } catch (e) { if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : la liste des circuits envoyés s\'affichera au retour du réseau.</li>'); }
+  $('myList').innerHTML = rows.length ? rows.join('') : '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
+}
+
+/* ================= Brouillon ================= */
+function newDraft(kind) {
+  return {id:uuid(), kind, created:Date.now(), mode:'gps', state:'idle', segs:[[]], pois:[], elapsed:0, runStart:null, accs:[], form:{}};
+}
+let saveT;
+function saveDraft() { clearTimeout(saveT); saveT = setTimeout(() => S.draft && DB.set('kv', 'draft', S.draft), 400); }
+function lineLen(d) { let m = 0; for (const s of d.segs) for (let i = 1; i < s.length; i++) m += dist(s[i-1], s[i]); return m; }
+function nPts(d) { return d.segs.reduce((a, s) => a + s.length, 0); }
+function elapsed(d) { return d.elapsed + (d.runStart ? (Date.now() - d.runStart) / 1000 : 0); }
+
+document.querySelectorAll('.kind').forEach(b => b.onclick = async () => {
+  if (await DB.get('kv', 'draft') && !await confirmBox('Remplacer le circuit en cours ?', 'Un circuit non terminé existe. Le commencer à nouveau effacera son tracé.')) return;
+  S.draft = newDraft(b.dataset.kind); await DB.set('kv', 'draft', S.draft); openRec();
+});
+$('bResume').onclick = async () => { S.draft = await DB.get('kv', 'draft'); if (S.draft) { S.draft.state = S.draft.state === 'rec' ? 'pause' : S.draft.state; if (S.draft.runStart) { S.draft.elapsed += (Date.now() - S.draft.runStart)/1000; S.draft.runStart = null; } openRec(); } };
+
+/* ================= Carte ================= */
+let map, lyrPlan, lyrSat, lineL, poiL, meL, accL, satOn = false, followMe = true;
+function initMap() {
+  if (map) return;
+  map = L.map('map', {zoomControl:false, attributionControl:true}).setView([14.6928, -17.4467], 13);
+  lyrPlan = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+  lyrSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'© Esri'});
+  lineL = L.layerGroup().addTo(map); poiL = L.layerGroup().addTo(map);
+  map.on('click', e => { if (S.draft?.mode === 'man') { S.draft.segs.at(-1).push([+e.latlng.lng.toFixed(7), +e.latlng.lat.toFixed(7), Date.now(), null]); draw(); saveDraft(); } });
+  map.on('dragstart', () => followMe = false);
+}
+$('bLayer').onclick = () => { satOn = !satOn; if (satOn) { map.removeLayer(lyrPlan); lyrSat.addTo(map); } else { map.removeLayer(lyrSat); lyrPlan.addTo(map); } $('bLayer').textContent = satOn ? 'Plan' : 'Sat'; };
+$('bCenter').onclick = () => { followMe = true; if (S.lastFix) map.setView([S.lastFix[1], S.lastFix[0]], Math.max(map.getZoom(), 17)); else toast('Position GPS pas encore disponible'); };
+const POI_COL = {point_collecte:'#0b5d3b', bac:'#1565c0', depot_sauvage:'#c62828', debut:'#2e7d32', fin:'#111', obstacle:'#ef6c00', autre:'#6a1b9a'};
+function draw() {
+  const d = S.draft; if (!d || !map) return;
+  lineL.clearLayers(); poiL.clearLayers();
+  const col = d.kind === 'collecte' ? '#0b5d3b' : '#b36b00';
+  for (const s of d.segs) if (s.length) {
+    L.polyline(s.map(p => [p[1], p[0]]), {color:'#fff', weight:9, opacity:.9}).addTo(lineL);
+    L.polyline(s.map(p => [p[1], p[0]]), {color:col, weight:5}).addTo(lineL);
+    if (d.mode === 'man') s.forEach(p => L.circleMarker([p[1], p[0]], {radius:4, color:col, fillColor:'#fff', fillOpacity:1, weight:2}).addTo(lineL));
+  }
+  for (const p of d.pois) L.circleMarker([p.lat, p.lon], {radius:9, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc($('poiType').querySelector(`[value="${p.type}"]`)?.textContent || p.type)).addTo(poiL);
+  $('sLen').textContent = fmtLen(lineLen(d)); $('sPts').textContent = nPts(d); $('sPoi').textContent = d.pois.length;
+}
+
+/* ================= Enregistrement ================= */
+function openRec() {
+  const d = S.draft; showScreen('rec'); initMap(); setTimeout(() => map.invalidateSize(), 50);
+  $('rTitle').textContent = d.kind === 'collecte' ? 'Circuit de collecte' : 'Circuit de balayage';
+  $('rSub').textContent = S.session.project_name || 'National';
+  setMode(d.mode, true); draw(); updCtl(); startGps();
+  const all = d.segs.flat(); if (all.length) map.fitBounds(L.latLngBounds(all.map(p => [p[1], p[0]])).pad(.2));
+  clearInterval(S.timer); S.timer = setInterval(() => { if (S.draft) $('sTime').textContent = fmtDur(elapsed(S.draft)); }, 1000);
+  $('sTime').textContent = fmtDur(elapsed(d));
+}
+function setMode(m, silent) {
+  const d = S.draft;
+  if (!silent && d.state === 'rec') pauseRec();
+  d.mode = m; $('mGps').classList.toggle('on', m === 'gps'); $('mMan').classList.toggle('on', m === 'man');
+  show($('ctlGps'), m === 'gps'); show($('ctlMan'), m === 'man'); $('manHint').hidden = m !== 'man';
+  if (!silent && d.segs.at(-1).length) d.segs.push([]);
+  draw(); saveDraft();
+}
+$('mGps').onclick = () => setMode('gps'); $('mMan').onclick = () => setMode('man');
+function updCtl() {
+  const st = S.draft.state;
+  $('bStart').textContent = st === 'idle' ? '▶ Démarrer' : '▶ Reprendre';
+  show($('bStart'), st !== 'rec'); show($('bPause'), st === 'rec');
+  const p = $('pState'); show(p, st !== 'idle');
+  p.textContent = st === 'rec' ? '● Enregistrement' : 'En pause'; p.className = 'pill ' + (st === 'rec' ? 'bad' : 'mid');
+}
+$('bStart').onclick = () => {
+  const d = S.draft; if (d.state === 'pause' && d.segs.at(-1).length) d.segs.push([]);
+  d.state = 'rec'; d.runStart = Date.now(); followMe = true; updCtl(); saveDraft(); keepAwake(true);
+  if (!S.lastFix) toast('En attente du signal GPS… Restez à l\'extérieur, à découvert.');
+};
+function pauseRec() { const d = S.draft; if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; } d.state = 'pause'; updCtl(); saveDraft(); keepAwake(false); }
+$('bPause').onclick = pauseRec;
+$('bUndo').onclick = () => { const s = S.draft.segs.at(-1); if (s.length) s.pop(); else if (S.draft.segs.length > 1) S.draft.segs.pop(); draw(); saveDraft(); };
+$('bNewSeg').onclick = () => { if (S.draft.segs.at(-1).length) { S.draft.segs.push([]); toast('Nouveau tronçon : touchez la carte pour le tracer.'); } };
+$('bBack').onclick = () => { if (S.draft?.state === 'rec') pauseRec(); clearInterval(S.timer); goHome(); };
+
+function startGps() {
+  if (S.watch != null) return;
+  if (!('geolocation' in navigator)) { $('pAcc').textContent = 'GPS indisponible'; $('pAcc').className = 'pill bad'; return; }
+  S.watch = navigator.geolocation.watchPosition(onFix, err => {
+    $('pAcc').className = 'pill bad';
+    $('pAcc').textContent = err.code === 1 ? 'GPS refusé : autorisez la localisation' : 'GPS : pas de signal';
+  }, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
+}
+function stopGps() { if (S.watch != null) navigator.geolocation.clearWatch(S.watch); S.watch = null; keepAwake(false); }
+function onFix(pos) {
+  const c = pos.coords, pt = [+c.longitude.toFixed(7), +c.latitude.toFixed(7), pos.timestamp, Math.round(c.accuracy)];
+  S.lastFix = pt;
+  const a = $('pAcc'); a.textContent = `GPS ± ${Math.round(c.accuracy)} m`;
+  a.className = 'pill ' + (c.accuracy <= 12 ? 'ok' : c.accuracy <= GPS_MAX_ACC ? 'mid' : 'bad');
+  if (map) {
+    const ll = [c.latitude, c.longitude];
+    if (!meL) { accL = L.circle(ll, {radius:c.accuracy, weight:1, color:'#1565c0', fillOpacity:.1}).addTo(map); meL = L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#1565c0', fillOpacity:1}).addTo(map); map.setView(ll, 17); }
+    else { meL.setLatLng(ll); accL.setLatLng(ll).setRadius(c.accuracy); if (followMe) map.panTo(ll, {animate:true}); }
+  }
+  const d = S.draft;
+  if (d && d.mode === 'gps' && d.state === 'rec' && c.accuracy <= GPS_MAX_ACC) {
+    const seg = d.segs.at(-1), last = seg.at(-1);
+    if (!last || dist(last, pt) >= Math.max(GPS_MIN_STEP, c.accuracy / 3)) { seg.push(pt); d.accs.push(Math.round(c.accuracy)); draw(); saveDraft(); }
+  }
+}
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !S.wake) { S.wake = await navigator.wakeLock.request('screen'); S.wake.addEventListener('release', () => S.wake = null); }
+    if (!on && S.wake) { await S.wake.release(); S.wake = null; }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.draft?.state === 'rec') keepAwake(true); });
+
+/* ================= Photos ================= */
+async function compress(file) {
+  try {
+    const bmp = await createImageBitmap(file, {imageOrientation:'from-image'});
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width*k); cv.height = Math.round(bmp.height*k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    return await new Promise(r => cv.toBlob(b => r(b || file), 'image/jpeg', .78));
+  } catch { return file; }
+}
+$('poiFile').onchange = async e => {
+  for (const f of e.target.files) {
+    const b = await compress(f), id = uuid(); await DB.set('photos', id, b); S.pendingPhotos.push(id);
+    const img = document.createElement('img'); img.src = URL.createObjectURL(b); img.alt = 'Photo'; $('poiThumbs').append(img);
+  }
+  e.target.value = '';
+};
+
+/* ================= Repères ================= */
+function openPoi() { S.pendingPhotos = []; $('poiThumbs').innerHTML = ''; $('poiNote').value = ''; show($('poiSheet')); }
+$('bPoi').onclick = $('bPoi2').onclick = openPoi;
+$('poiCancel').onclick = async () => { for (const id of S.pendingPhotos) await DB.del('photos', id); S.pendingPhotos = []; show($('poiSheet'), false); };
+$('poiOk').onclick = () => {
+  const d = S.draft, c = d.mode === 'gps' && S.lastFix ? {lng:S.lastFix[0], lat:S.lastFix[1]} : map.getCenter();
+  d.pois.push({id:uuid(), type:$('poiType').value, note:$('poiNote').value.trim(), lon:+(+c.lng).toFixed(7), lat:+(+c.lat).toFixed(7), t:Date.now(), photos:[...S.pendingPhotos], acc:d.mode === 'gps' ? S.lastFix?.[3] ?? null : null});
+  S.pendingPhotos = []; show($('poiSheet'), false); draw(); saveDraft(); toast('Repère ajouté');
+};
+
+/* ================= Fiche & enregistrement ================= */
+$('fJours').innerHTML = JOURS.map(j => `<label><input type="checkbox" value="${j}">${j}</label>`).join('');
+function fillCommunes(list) { $('communes').innerHTML = (list || []).map(c => `<option value="${esc(c)}">`).join(''); }
+function openForm() {
+  const d = S.draft;
+  if (d.state === 'rec') pauseRec();
+  const segs = d.segs.filter(s => s.length >= 2);
+  if (!segs.length) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
+  $('fLen').textContent = fmtLen(lineLen(d)); $('fDur').textContent = d.mode === 'gps' || d.elapsed ? fmtDur(elapsed(d)) : '—'; $('fPoi').textContent = d.pois.length;
+  const f = d.form;
+  show($('colFields'), d.kind === 'collecte'); show($('balFields'), d.kind === 'balayage');
+  show($('fDelegBox'), isAdmin());
+  if (isAdmin()) {
+    $('fDeleg').innerHTML = (S.session.projects || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    $('fDeleg').value = f.project_id || S.session.project_id || S.session.projects?.[0]?.id;
+    const pick = () => fillCommunes((S.session.projects || []).find(p => p.id == $('fDeleg').value)?.communes);
+    $('fDeleg').onchange = pick; pick();
+  } else fillCommunes(S.session.communes);
+  for (const [k, id] of [['name','fName'],['commune','fCommune'],['equipe','fEquipe'],['agents','fAgents'],['vehicule','fVehicule'],['immat','fImmat'],['mode_collecte','fMode'],['type_balayage','fType'],['heure_debut','fH1'],['heure_fin','fH2'],['observation','fObs']]) $(id).value = f[k] ?? '';
+  $('fJours').querySelectorAll('input').forEach(i => i.checked = (f.jours || []).includes(i.value));
+  $('fErr').textContent = ''; show($('formSheet'));
+}
+function readForm() {
+  const v = id => $(id).value.trim();
+  return {name:v('fName'), commune:v('fCommune'), equipe:v('fEquipe'), agents:v('fAgents') ? +v('fAgents') : null,
+    vehicule:v('fVehicule'), immat:v('fImmat'), mode_collecte:v('fMode'), type_balayage:v('fType'),
+    heure_debut:v('fH1'), heure_fin:v('fH2'), observation:v('fObs'),
+    jours:[...$('fJours').querySelectorAll('input:checked')].map(i => i.value),
+    project_id:isAdmin() ? +$('fDeleg').value : null};
+}
+$('bEnd').onclick = $('bEnd2').onclick = openForm;
+$('fBack').onclick = () => { S.draft.form = readForm(); saveDraft(); show($('formSheet'), false); };
+$('fDiscard').onclick = async () => {
+  if (!await confirmBox('Abandonner ce circuit ?', 'Le tracé, les repères et les photos de ce circuit seront effacés du téléphone.')) return;
+  for (const p of S.draft.pois) for (const id of p.photos) await DB.del('photos', id);
+  await DB.del('kv', 'draft'); S.draft = null; show($('formSheet'), false); clearInterval(S.timer); goHome();
+};
+$('fSave').onclick = async () => {
+  const f = readForm();
+  if (!f.name) { $('fErr').textContent = 'Le nom du circuit est obligatoire.'; return; }
+  if (!f.commune) { $('fErr').textContent = 'La commune est obligatoire.'; return; }
+  const d = S.draft; d.form = f; d.segs = d.segs.filter(s => s.length >= 2); d.state = 'done';
+  if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; }
+  await DB.set('queue', d.id, d); await DB.del('kv', 'draft');
+  S.draft = null; show($('formSheet'), false); clearInterval(S.timer); keepAwake(false);
+  toast(navigator.onLine ? 'Circuit enregistré, envoi en cours…' : 'Circuit enregistré sur le téléphone. Il sera envoyé au retour du réseau.', 5000);
+  await goHome(); sync();
+};
+
+/* ================= Envoi vers la base ================= */
+let syncing = false;
+async function sync() {
+  if (syncing || !S.session || !navigator.onLine) return;
+  syncing = true; $('bSync').disabled = true;
+  let ok = 0, fail = '';
+  try {
+    for (const item of await DB.all('queue')) {
+      try {
+        item.uploaded = item.uploaded || {};
+        for (const p of item.pois) for (const id of p.photos) if (!item.uploaded[id]) {
+          const blob = await DB.get('photos', id);
+          if (blob) { item.uploaded[id] = await uploadPhoto(blob, item.id); await DB.set('queue', item.id, item); }
+        }
+        const pts = item.segs.flat(), accs = item.accs.filter(Number.isFinite);
+        const attrs = {
+          equipe:item.form.equipe || null, nb_agents:item.form.agents, jours:item.form.jours, heure_debut:item.form.heure_debut || null, heure_fin:item.form.heure_fin || null,
+          observation:item.form.observation || null, collecte_le:new Date(item.created).toISOString(),
+          ...(item.kind === 'collecte' ? {vehicule:item.form.vehicule || null, immatriculation:item.form.immat || null, mode_collecte:item.form.mode_collecte || null} : {type_balayage:item.form.type_balayage || null}),
+          reperes:item.pois.map(p => ({type:p.type, lon:p.lon, lat:p.lat, observation:p.note || null, photos:p.photos.map(id => item.uploaded[id]).filter(Boolean), heure:new Date(p.t).toISOString()})),
+          trace:{mode:item.mode === 'man' ? 'manuel' : 'gps', nb_points:pts.length, duree_s:Math.round(item.elapsed), precision_moy_m:accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null,
+                 debut:pts.length && pts[0][2] ? new Date(pts[0][2]).toISOString() : null, fin:pts.length && pts.at(-1)[2] ? new Date(pts.at(-1)[2]).toISOString() : null},
+        };
+        const geo = {type:'MultiLineString', coordinates:item.segs.map(s => s.map(p => [p[0], p[1]]))};
+        const r = await rpc('web_submit_route', {p_token:S.session.token, p_kind:item.kind, p_name:item.form.name, p_commune:item.form.commune, p_geojson:geo, p_attributes:attrs, p_client_uuid:item.id, p_project_id:item.form.project_id});
+        await DB.del('queue', item.id);
+        for (const p of item.pois) for (const id of p.photos) await DB.del('photos', id);
+        ok++; toast(`Circuit « ${item.form.name} » envoyé : code ${r.code}`, 5000);
+      } catch (e) { fail = e.message; if (!S.session) break; }
+    }
+  } finally {
+    syncing = false; $('bSync').disabled = false;
+    if (fail) toast('Envoi incomplet : ' + fail + '. Nouvel essai au retour du réseau.', 6000);
+    if (!$('home').classList.contains('hide')) { refreshQueue(); if (ok) loadMine(); }
+  }
+}
+$('bSync').onclick = () => navigator.onLine ? sync() : toast('Pas de réseau : l\'envoi se fera automatiquement au retour de la connexion.');
+setInterval(() => { if (navigator.onLine) sync(); }, 60000);
+
+/* ================= Démarrage ================= */
+(async () => {
+  updNet();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  S.session = await DB.get('kv', 'session');
+  if (S.session && new Date(S.session.expires_at) < new Date()) { S.session = null; await DB.del('kv', 'session'); }
+  if (!S.session) return showScreen('login');
+  await goHome(); sync();
+  if (navigator.onLine) rpc('web_me', {p_token:S.session.token}).then(me => { Object.assign(S.session, me); DB.set('kv', 'session', S.session); if (!$('home').classList.contains('hide')) goHome(); }).catch(() => {});
+})();
+}
+</script>
+</body>
+</html>
