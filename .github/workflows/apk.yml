@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['apk/**', '.github/workflows/apk.yml', 'icon-512.png']
+    paths: ['apk/**', '.github/workflows/apk.yml']
 
 permissions:
   contents: write
@@ -47,9 +47,6 @@ jobs:
 
       - name: Icône et écran de démarrage
         run: |
-          mkdir -p assets
-          cp ../icon-512.png assets/icon-only.png
-          cp ../icon-512.png assets/icon-foreground.png
           npx @capacitor/assets generate --android \
             --iconBackgroundColor '#0b5d3b' --iconBackgroundColorDark '#0b5d3b' \
             --splashBackgroundColor '#0b5d3b' --splashBackgroundColorDark '#0b5d3b'
