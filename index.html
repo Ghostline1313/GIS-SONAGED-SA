@@ -185,16 +185,8 @@ h2{font-size:20px;margin:0 0 6px}
 <div class="sheet hide" id="poiSheet"><div>
   <h2>Ajouter un repère</h2>
   <p class="mut">Il est placé à votre position actuelle (ou au centre de la carte en tracé à la main).</p>
-  <label for="poiType">Type</label>
-  <select id="poiType">
-    <option value="point_collecte">Point de collecte / regroupement</option>
-    <option value="bac">Bac / conteneur</option>
-    <option value="depot_sauvage">Dépôt sauvage</option>
-    <option value="debut">Début du circuit</option>
-    <option value="fin">Fin du circuit</option>
-    <option value="obstacle">Obstacle / voie impraticable</option>
-    <option value="autre">Autre observation</option>
-  </select>
+  <label for="poiLabel">Nom du repère</label>
+  <input id="poiLabel" maxlength="120" placeholder="ex. Point de regroupement marché, carrefour…">
   <label for="poiNote">Observation</label>
   <textarea id="poiNote" placeholder="Facultatif"></textarea>
   <label>Photos</label>
@@ -484,7 +476,7 @@ async function openView(li) {
     const col = kind === 'collecte' ? '#0b5d3b' : '#b36b00';
     L.geoJSON(r.geometry, {style:{color:'#fff', weight:9, opacity:.9}}).addTo(vlayer);
     const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}, pointToLayer:(f, ll) => L.circleMarker(ll, {radius:11, color:'#fff', weight:3, fillColor:'#1f4e79', fillOpacity:1})}).addTo(vlayer);
-    for (const p of r.reperes || []) L.circleMarker([p.lat, p.lon], {radius:8, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.type.replace('_',' '))).addTo(vlayer);
+    for (const p of r.reperes || []) L.circleMarker([p.lat, p.lon], {radius:8, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.nom || p.label || (p.type || 'Repère').replace(/_/g, ' '))).addTo(vlayer);
     setTimeout(() => { vmap.invalidateSize(); if (r.geometry.type === 'Point') vmap.setView([r.geometry.coordinates[1], r.geometry.coordinates[0]], 18); else vmap.fitBounds(gl.getBounds().pad(.15)); }, 80);
   } catch (e) { toast(e.message); }
 }
@@ -527,7 +519,7 @@ function initMap() {
 }
 $('bLayer').onclick = () => { satOn = !satOn; if (satOn) { map.removeLayer(lyrPlan); lyrSat.addTo(map); } else { map.removeLayer(lyrSat); lyrPlan.addTo(map); } $('bLayer').textContent = satOn ? 'Plan' : 'Sat'; };
 $('bCenter').onclick = () => { followMe = true; if (S.lastFix) map.setView([S.lastFix[1], S.lastFix[0]], Math.max(map.getZoom(), 17)); else toast('Position GPS pas encore disponible'); };
-const POI_COL = {point_collecte:'#0b5d3b', bac:'#1565c0', depot_sauvage:'#c62828', debut:'#2e7d32', fin:'#111', obstacle:'#ef6c00', autre:'#6a1b9a'};
+const POI_COL = {repere:'#e65100', point_collecte:'#0b5d3b', bac:'#1565c0', depot_sauvage:'#c62828', debut:'#2e7d32', fin:'#111', obstacle:'#ef6c00', autre:'#6a1b9a'};
 function draw() {
   const d = S.draft; if (!d || !map) return;
   lineL.clearLayers(); poiL.clearLayers();
@@ -546,7 +538,7 @@ function draw() {
     L.polyline(s.map(p => [p[1], p[0]]), {color:col, weight:5}).addTo(lineL);
     if (d.mode === 'man') s.forEach(p => L.circleMarker([p[1], p[0]], {radius:4, color:col, fillColor:'#fff', fillOpacity:1, weight:2}).addTo(lineL));
   }
-  for (const p of d.pois) L.circleMarker([p.lat, p.lon], {radius:9, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc($('poiType').querySelector(`[value="${p.type}"]`)?.textContent || p.type)).addTo(poiL);
+  for (const p of d.pois) L.circleMarker([p.lat, p.lon], {radius:9, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.label || (p.type || 'Repère').replace(/_/g, ' '))).addTo(poiL);
   $('sLen').textContent = fmtLen(lineLen(d)); $('sPts').textContent = nPts(d); $('sPoi').textContent = d.pois.length;
 }
 
@@ -658,12 +650,12 @@ $('poiFile').onchange = async e => {
 };
 
 /* ================= Repères ================= */
-function openPoi() { S.pendingPhotos = []; $('poiThumbs').innerHTML = ''; $('poiNote').value = ''; show($('poiSheet')); }
+function openPoi() { S.pendingPhotos = []; $('poiThumbs').innerHTML = ''; $('poiNote').value = ''; $('poiLabel').value = ''; show($('poiSheet')); }
 $('bPoi').onclick = $('bPoi2').onclick = openPoi;
 $('poiCancel').onclick = async () => { for (const id of S.pendingPhotos) await DB.del('photos', id); S.pendingPhotos = []; show($('poiSheet'), false); };
 $('poiOk').onclick = () => {
   const d = S.draft, c = d.mode === 'gps' && S.lastFix ? {lng:S.lastFix[0], lat:S.lastFix[1]} : map.getCenter();
-  d.pois.push({id:uuid(), type:$('poiType').value, note:$('poiNote').value.trim(), lon:+(+c.lng).toFixed(7), lat:+(+c.lat).toFixed(7), t:Date.now(), photos:[...S.pendingPhotos], acc:d.mode === 'gps' ? S.lastFix?.[3] ?? null : null});
+  d.pois.push({id:uuid(), type:'repere', label:$('poiLabel').value.trim(), note:$('poiNote').value.trim(), lon:+(+c.lng).toFixed(7), lat:+(+c.lat).toFixed(7), t:Date.now(), photos:[...S.pendingPhotos], acc:d.mode === 'gps' ? S.lastFix?.[3] ?? null : null});
   S.pendingPhotos = []; show($('poiSheet'), false); draw(); saveDraft(); toast('Repère ajouté');
 };
 
@@ -813,7 +805,7 @@ async function sync() {
         const attrs = {
           region:f.region || null, departement:f.departement || null, frequence:f.frequence || null, rotation:f.rotation ?? null,
           jours:f.jours || [], shift:f.shift || null, collecte_le:new Date(item.created).toISOString(),
-          reperes:item.pois.map(p => ({type:p.type, lon:p.lon, lat:p.lat, observation:p.note || null, photos:p.photos.map(id => item.uploaded[id]).filter(Boolean), heure:new Date(p.t).toISOString()})),
+          reperes:item.pois.map(p => ({type:p.type, nom:p.label || null, lon:p.lon, lat:p.lat, observation:p.note || null, photos:p.photos.map(id => item.uploaded[id]).filter(Boolean), heure:new Date(p.t).toISOString()})),
           trace:{mode:item.mode === 'man' ? 'manuel' : 'gps', nb_points:pts.length, duree_s:Math.round(item.elapsed), precision_moy_m:accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null,
                  debut:pts.length && pts[0][2] ? new Date(pts[0][2]).toISOString() : null, fin:pts.length && pts.at(-1)[2] ? new Date(pts.at(-1)[2]).toISOString() : null},
         };
