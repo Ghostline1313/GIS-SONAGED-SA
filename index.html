@@ -81,7 +81,7 @@ h2{font-size:20px;margin:0 0 6px}
 .kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .kind{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 16px;border-radius:16px;border:0;cursor:pointer;text-align:left;color:#fff;min-height:132px}
 .kind b{font-size:18px;line-height:1.15}.kind span{font-size:13px;opacity:.9}
-.kind.col{background:var(--g)}.kind.bal{background:#7a4b00}
+.kind.col{background:var(--g)}.kind.bal{background:#7a4b00}.kind.mob{background:#1f4e79;grid-column:1/-1;min-height:96px}
 .kind svg{margin-bottom:auto}
 .queue{display:flex;align-items:center;gap:12px;background:#fff4cf;color:#3a2c00;border-radius:14px;padding:12px 14px;margin-bottom:14px}
 .queue b{flex:1}
@@ -104,6 +104,7 @@ h2{font-size:20px;margin:0 0 6px}
     <div class="kinds">
       <button class="kind col" data-kind="collecte"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1 15V7h12v8M13 10h5l4 4v1h-9"/><circle cx="6" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg><b>Circuit de collecte</b><span>Tournée camion / ramassage</span></button>
       <button class="kind bal" data-kind="balayage"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M19 3 9 13M7 13l4 4-3 4H3l1-5z"/></svg><b>Circuit de balayage</b><span>Rue, axe, place</span></button>
+      <button class="kind mob" data-kind="mobilier"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M5 7h14l-1.5 13h-11zM3 7h18M9 7V4h6v3"/></svg><b>Mobilier urbain</b><span>Bac de rue, caisse polybenne, PP, PRN, PRC…</span></button>
     </div>
     <div class="queue hide" id="queueBox"><b id="queueTxt"></b><button class="btn" id="bSync">Envoyer</button></div>
     <div class="card"><h2>Mes circuits</h2><ul class="list" id="myList"><li class="mut">Chargement…</li></ul></div>
@@ -139,8 +140,8 @@ h2{font-size:20px;margin:0 0 6px}
     <div class="fab" style="bottom:12px"><button id="bLayer" title="Plan / Satellite" aria-label="Changer de fond de carte">Sat</button><button id="bCenter" title="Me centrer" aria-label="Centrer sur ma position">◎</button></div>
   </div>
   <div class="panel">
-    <div class="seg" role="tablist"><button id="mGps" class="on">Tracé GPS</button><button id="mMan">Tracé à la main</button></div>
-    <div class="stats"><div><b id="sLen">0 m</b><span>Longueur</span></div><div><b id="sTime">00:00</b><span>Durée</span></div><div><b id="sPts">0</b><span>Points · <span id="sPoi">0</span> repères</span></div></div>
+    <div class="seg" role="tablist" id="modeTabs"><button id="mGps" class="on">Tracé GPS</button><button id="mMan">Tracé à la main</button></div>
+    <div class="stats" id="statsLine"><div><b id="sLen">0 m</b><span>Longueur</span></div><div><b id="sTime">00:00</b><span>Durée</span></div><div><b id="sPts">0</b><span>Points · <span id="sPoi">0</span> repères</span></div></div>
     <div class="row" id="ctlGps">
       <button class="btn" id="bStart">▶ Démarrer</button>
       <button class="btn warn hide" id="bPause">❚❚ Pause</button>
@@ -152,6 +153,15 @@ h2{font-size:20px;margin:0 0 6px}
       <button class="btn sec" id="bNewSeg">Nouveau tronçon</button>
       <button class="btn sec" id="bPoi2">+ Repère / photo</button>
       <button class="btn red" id="bEnd2">■ Terminer</button>
+    </div>
+    <div id="ctlMob" class="hide">
+      <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b id="mPos">—</b><span>Position du mobilier</span></div><div><b id="mPh">0</b><span>Photo(s)</span></div></div>
+      <div class="row">
+        <button class="btn" id="bHere">📍 Ma position</button>
+        <span class="btn sec filebtn">📷 Photo<input type="file" accept="image/*" capture="environment" id="mobFile" multiple></span>
+        <button class="btn red" id="bEnd3" style="grid-column:1/-1">■ Terminer</button>
+      </div>
+      <p class="mut" style="margin:8px 0 0">Placez le mobilier à votre position GPS, ou touchez la carte à l'endroit exact.</p>
     </div>
     <p class="mut" id="manHint" style="margin:8px 0 0" hidden>Touchez la carte pour poser les points du circuit, dans l'ordre du parcours.</p>
   </div>
@@ -201,11 +211,14 @@ h2{font-size:20px;margin:0 0 6px}
     <tr><th><label for="fRegion">Région *</label></th><td><select id="fRegion"></select></td></tr>
     <tr><th><label for="fDept">Département *</label></th><td><select id="fDept"></select></td></tr>
     <tr><th><label for="fCommune">Commune *</label></th><td><input id="fCommune" list="communes" placeholder="Commune"><datalist id="communes"></datalist></td></tr>
-    <tr><th><label for="fName">Nom du circuit *</label></th><td><input id="fName" placeholder="ex. Avenue Blaise Diagne"></td></tr>
-    <tr><th><label for="fFreq">Fréquence *</label></th><td><input id="fFreq" list="freqs" placeholder="ex. Quotidienne"><datalist id="freqs"><option value="Quotidienne"><option value="6 jours sur 7"><option value="5 jours sur 7"><option value="3 fois par semaine"><option value="2 fois par semaine"><option value="Hebdomadaire"></datalist></td></tr>
-    <tr><th><label for="fRot">Rotation *</label></th><td><input id="fRot" type="number" min="1" step="1" inputmode="numeric" placeholder="Nombre de rotations"></td></tr>
-    <tr><th>Jour *</th><td><div class="chips" id="fJours"></div></td></tr>
-    <tr><th><label for="fShift">Shift *</label></th><td><select id="fShift"><option value="">—</option><option>Matin</option><option>Après-midi</option><option>Soir</option><option>Nuit</option><option>Journée continue</option></select></td></tr>
+    <tr class="cOnly"><th><label for="fName">Nom du circuit *</label></th><td><input id="fName" placeholder="ex. Avenue Blaise Diagne"></td></tr>
+    <tr class="cOnly"><th><label for="fFreq">Fréquence *</label></th><td><input id="fFreq" list="freqs" placeholder="ex. Quotidienne"><datalist id="freqs"><option value="Quotidienne"><option value="6 jours sur 7"><option value="5 jours sur 7"><option value="3 fois par semaine"><option value="2 fois par semaine"><option value="Hebdomadaire"></datalist></td></tr>
+    <tr class="cOnly"><th><label for="fRot">Rotation *</label></th><td><input id="fRot" type="number" min="1" step="1" inputmode="numeric" placeholder="Nombre de rotations"></td></tr>
+    <tr class="cOnly"><th>Jour *</th><td><div class="chips" id="fJours"></div></td></tr>
+    <tr class="mOnly"><th><label for="fMType">Type de mobilier *</label></th><td><select id="fMType"><option value="">—</option><option>Bac de rue</option><option>CAISSE POLYBENNE</option><option>PP</option><option>PRN</option><option>PRC</option><option>Poubelle publique</option><option>Autre</option></select></td></tr>
+    <tr class="mOnly"><th><label for="fEtat">État *</label></th><td><select id="fEtat"><option value="">—</option><option>Bon</option><option>Moyen</option><option>Mauvais</option><option>Hors service</option></select></td></tr>
+    <tr class="mOnly"><th><label for="fEmpl">Emplacement</label></th><td><input id="fEmpl" placeholder="ex. Devant le marché"></td></tr>
+    <tr class="cOnly"><th><label for="fShift">Shift *</label></th><td><select id="fShift"><option value="">—</option><option>Matin</option><option>Après-midi</option><option>Soir</option><option>Nuit</option><option>Journée continue</option></select></td></tr>
   </table>
   <div class="err" id="fErr"></div>
   <div class="row" style="margin-top:16px"><button class="btn sec" id="fClose">Fermer</button><button class="btn" id="fSave">Enregistrer</button></div>
@@ -421,7 +434,7 @@ async function goHome() {
   $('hDeleg').textContent = u.project_name || 'National';
   const d = await DB.get('kv', 'draft');
   show($('draftCard'), !!d);
-  if (d) $('draftInfo').textContent = `${d.kind === 'collecte' ? 'Collecte' : 'Balayage'} · ${fmtLen(lineLen(d))} · ${d.pois.length} repère(s) · commencé ${fmtDate(d.created)}`;
+  if (d) $('draftInfo').textContent = `${KIND(d.kind)} · ${d.kind === 'mobilier' ? (d.point ? 'position relevée' : 'position à relever') : fmtLen(lineLen(d)) + ' · ' + d.pois.length + ' repère(s)'} · commencé ${fmtDate(d.created)}`;
   refreshQueue(); loadMine();
 }
 const stOf = x => x.status || (x.form?.name ? 'a_envoyer' : 'a_completer');
@@ -431,20 +444,20 @@ async function refreshQueue() {
   $('queueTxt').textContent = `${q.length} circuit(s) déployé(s) en attente de réseau`;
   return q;
 }
-const KIND = k => k === 'collecte' ? 'Collecte' : 'Balayage';
+const KIND = k => k === 'collecte' ? 'Collecte' : k === 'mobilier' ? 'Mobilier urbain' : 'Balayage';
 async function loadMine() {
   const q = (await DB.all('queue')).sort((a, b) => b.created - a.created);
   let rows = q.map(x => {
-    const st = stOf(x), nm = x.form?.name || `${KIND(x.kind)} du ${fmtDate(x.created)}`;
+    const st = stOf(x), nm = (x.kind === 'mobilier' ? (x.form?.emplacement || x.form?.mtype) : x.form?.name) || `${KIND(x.kind)} du ${fmtDate(x.created)}`;
     const tag = st === 'a_completer' ? '<span class="tag att">À compléter</span>' : st === 'enregistre' ? '<span class="tag reg">Enregistré</span>' : '<span class="tag att">Envoi…</span>';
     const acts = st === 'a_completer' ? `<button class="btn" data-act="edit">Enregistrer</button>`
       : st === 'enregistre' ? `<button class="btn sec" data-act="edit">Modifier</button><button class="btn" data-act="deploy">Déployer</button>`
       : '';
-    return `<li class="open" tabindex="0" data-local="${esc(x.id)}">${tag}<div class="t"><b>${esc(nm)}</b><small>${KIND(x.kind)} · ${fmtLen(lineLen(x))} · ${x.pois.length} repère(s)${st === 'a_envoyer' ? ' · en attente de réseau' : ''}</small></div><div class="acts">${acts}</div></li>`;
+    return `<li class="open" tabindex="0" data-local="${esc(x.id)}">${tag}<div class="t"><b>${esc(nm)}</b><small>${KIND(x.kind)} · ${x.kind === 'mobilier' ? (x.photos || []).length + ' photo(s)' : fmtLen(lineLen(x)) + ' · ' + x.pois.length + ' repère(s)'}${st === 'a_envoyer' ? ' · en attente de réseau' : ''}</small></div><div class="acts">${acts}</div></li>`;
   });
   try {
     const mine = await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
-    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-sub="${esc(m.code)} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}</small></div></li>`));
+    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-sub="${esc(m.code)} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small></div></li>`));
   } catch (e) { if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : les circuits déjà déployés s\'afficheront au retour du réseau.</li>'); }
   $('myList').innerHTML = rows.length ? rows.join('') : '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
 }
@@ -455,7 +468,7 @@ async function openView(li) {
   let local = null;
   if (li.dataset.local) { local = await DB.get('queue', li.dataset.local); if (!local) return; }
   $('vTitle').textContent = local ? (local.form?.name || KIND(local.kind) + ' (fiche à compléter)') : li.dataset.name;
-  $('vSub').textContent = local ? `${KIND(local.kind)} · ${fmtLen(lineLen(local))}` : li.dataset.sub;
+  $('vSub').textContent = local ? (local.kind === 'mobilier' ? KIND(local.kind) : `${KIND(local.kind)} · ${fmtLen(lineLen(local))}`) : li.dataset.sub;
   show($('viewSheet'));
   if (!vmap) {
     vmap = L.map('vmap', {zoomControl:true}).setView([14.69, -17.44], 12);
@@ -464,15 +477,15 @@ async function openView(li) {
   }
   vlayer.clearLayers(); setTimeout(() => vmap.invalidateSize(), 60);
   try {
-    const r = local ? {geometry:{type:'MultiLineString', coordinates:local.segs.map(s => s.map(p => [p[0], p[1]]))}, reperes:local.pois}
+    const r = local ? {geometry:local.kind === 'mobilier' ? {type:'Point', coordinates:[local.point[0], local.point[1]]} : {type:'MultiLineString', coordinates:local.segs.map(s => s.map(p => [p[0], p[1]]))}, reperes:local.pois}
                     : await rpc('web_route_geom', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
     const kind = local ? local.kind : li.dataset.kind;
     if (!r) { toast('Tracé introuvable'); return; }
     const col = kind === 'collecte' ? '#0b5d3b' : '#b36b00';
     L.geoJSON(r.geometry, {style:{color:'#fff', weight:9, opacity:.9}}).addTo(vlayer);
-    const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}}).addTo(vlayer);
+    const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}, pointToLayer:(f, ll) => L.circleMarker(ll, {radius:11, color:'#fff', weight:3, fillColor:'#1f4e79', fillOpacity:1})}).addTo(vlayer);
     for (const p of r.reperes || []) L.circleMarker([p.lat, p.lon], {radius:8, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.type.replace('_',' '))).addTo(vlayer);
-    setTimeout(() => { vmap.invalidateSize(); vmap.fitBounds(gl.getBounds().pad(.15)); }, 80);
+    setTimeout(() => { vmap.invalidateSize(); if (r.geometry.type === 'Point') vmap.setView([r.geometry.coordinates[1], r.geometry.coordinates[0]], 18); else vmap.fitBounds(gl.getBounds().pad(.15)); }, 80);
   } catch (e) { toast(e.message); }
 }
 $('myList').addEventListener('click', e => {
@@ -487,7 +500,7 @@ $('vClose').onclick = () => show($('viewSheet'), false);
 
 /* ================= Brouillon ================= */
 function newDraft(kind) {
-  return {id:uuid(), kind, created:Date.now(), mode:'gps', state:'idle', segs:[[]], raw:[], pois:[], elapsed:0, runStart:null, accs:[], form:{}};
+  return {id:uuid(), kind, created:Date.now(), mode:'gps', state:'idle', segs:[[]], raw:[], pois:[], photos:[], point:null, elapsed:0, runStart:null, accs:[], form:{}};
 }
 let saveT;
 function saveDraft() { clearTimeout(saveT); saveT = setTimeout(() => S.draft && DB.set('kv', 'draft', S.draft), 400); }
@@ -509,7 +522,7 @@ function initMap() {
   lyrPlan = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
   lyrSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'© Esri'});
   lineL = L.layerGroup().addTo(map); poiL = L.layerGroup().addTo(map);
-  map.on('click', e => { if (S.draft?.mode === 'man') { S.draft.segs.at(-1).push([+e.latlng.lng.toFixed(7), +e.latlng.lat.toFixed(7), Date.now(), null]); draw(); saveDraft(); } });
+  map.on('click', e => { if (S.draft?.kind === 'mobilier') { S.draft.point = [+e.latlng.lng.toFixed(7), +e.latlng.lat.toFixed(7), Date.now(), null]; draw(); saveDraft(); return; } if (S.draft?.mode === 'man') { S.draft.segs.at(-1).push([+e.latlng.lng.toFixed(7), +e.latlng.lat.toFixed(7), Date.now(), null]); draw(); saveDraft(); } });
   map.on('dragstart', () => followMe = false);
 }
 $('bLayer').onclick = () => { satOn = !satOn; if (satOn) { map.removeLayer(lyrPlan); lyrSat.addTo(map); } else { map.removeLayer(lyrSat); lyrPlan.addTo(map); } $('bLayer').textContent = satOn ? 'Plan' : 'Sat'; };
@@ -518,6 +531,11 @@ const POI_COL = {point_collecte:'#0b5d3b', bac:'#1565c0', depot_sauvage:'#c62828
 function draw() {
   const d = S.draft; if (!d || !map) return;
   lineL.clearLayers(); poiL.clearLayers();
+  if (d.kind === 'mobilier') {
+    if (d.point) L.circleMarker([d.point[1], d.point[0]], {radius:12, color:'#fff', weight:3, fillColor:'#1f4e79', fillOpacity:1}).bindTooltip('Mobilier').addTo(lineL);
+    $('mPos').textContent = d.point ? (d.point[3] != null ? `GPS ± ${d.point[3]} m` : 'Placée sur la carte') : '—';
+    $('mPh').textContent = (d.photos || []).length; return;
+  }
   const col = d.kind === 'collecte' ? '#0b5d3b' : '#b36b00';
   // Trajet GPS brut (toutes les positions reçues, même imprécises) en pointillé
   if (d.mode === 'gps' && (d.raw || []).length > 1) L.polyline(d.raw.map(p => [p[1], p[0]]), {color:'#1565c0', weight:3, opacity:.7, dashArray:'6 8'}).addTo(lineL);
@@ -535,9 +553,13 @@ function draw() {
 /* ================= Enregistrement ================= */
 function openRec() {
   const d = S.draft; showScreen('rec'); initMap(); setTimeout(() => map.invalidateSize(), 50);
-  $('rTitle').textContent = d.kind === 'collecte' ? 'Circuit de collecte' : 'Circuit de balayage';
+  $('rTitle').textContent = d.kind === 'collecte' ? 'Circuit de collecte' : d.kind === 'mobilier' ? 'Mobilier urbain' : 'Circuit de balayage';
+  const mob = d.kind === 'mobilier';
+  show($('modeTabs'), !mob); show($('statsLine'), !mob); show($('ctlMob'), mob);
   $('rSub').textContent = S.session.project_name || 'National';
-  setMode(d.mode, true); draw(); updCtl(); startGps();
+  if (mob) { show($('ctlGps'), false); show($('ctlMan'), false); $('manHint').hidden = true; show($('pState'), false); draw(); startGps(); }
+  else { setMode(d.mode, true); draw(); updCtl(); startGps(); }
+  if (mob && d.point) map.setView([d.point[1], d.point[0]], 18);
   const all = d.segs.flat(); if (all.length) map.fitBounds(L.latLngBounds(all.map(p => [p[1], p[0]])).pad(.2));
   clearInterval(S.timer); S.timer = setInterval(() => { if (S.draft) $('sTime').textContent = fmtDur(elapsed(S.draft)); }, 1000);
   $('sTime').textContent = fmtDur(elapsed(d));
@@ -668,21 +690,40 @@ function delegDefaults(pid) {
 async function finishTrace() {
   const d = S.draft;
   if (d.state === 'rec') pauseRec();
-  if (!d.segs.some(s => s.length >= 2)) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
-  if (!await confirmBox('Terminer le tracé ?', 'Le circuit sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
+  if (d.kind === 'mobilier') {
+    if (!d.point) { toast('Placez d\'abord le mobilier : « Ma position » ou touchez la carte.'); return; }
+    if (!await confirmBox('Terminer ce relevé ?', 'Le mobilier sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
+  } else {
+    if (!d.segs.some(s => s.length >= 2)) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
+    if (!await confirmBox('Terminer le tracé ?', 'Le circuit sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
+  }
   d.segs = d.segs.filter(s => s.length >= 2); d.state = 'done'; d.status = 'a_completer';
   if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; }
   await DB.set('queue', d.id, d); await DB.del('kv', 'draft');
   S.draft = null; clearInterval(S.timer); keepAwake(false);
-  await goHome(); toast('Tracé terminé. Appuyez sur « Enregistrer » pour remplir la fiche du circuit.', 5000);
+  await goHome(); toast('Relevé terminé. Appuyez sur « Enregistrer » pour remplir sa fiche.', 5000);
 }
-$('bEnd').onclick = $('bEnd2').onclick = finishTrace;
+$('bEnd').onclick = $('bEnd2').onclick = $('bEnd3').onclick = finishTrace;
+$('bHere').onclick = () => {
+  const f = S.lastFix;
+  if (!f || Date.now() - f[2] > 30000) { toast('Position GPS pas encore disponible. Patientez à découvert, ou touchez la carte.'); return; }
+  if (f[3] > GPS_MAX_ACC) { toast(`GPS trop imprécis (± ${f[3]} m). Attendez un meilleur signal, ou touchez la carte à l'endroit exact.`, 5000); return; }
+  S.draft.point = f; draw(); saveDraft(); map.setView([f[1], f[0]], 18); toast('Position du mobilier relevée');
+};
+$('mobFile').onchange = async e => {
+  S.draft.photos = S.draft.photos || [];
+  for (const file of e.target.files) { const b = await compress(file), id = uuid(); await DB.set('photos', id, b); S.draft.photos.push(id); }
+  e.target.value = ''; draw(); saveDraft(); toast('Photo ajoutée');
+};
 
 let editId = null;
 async function openForm(id) {
   const d = await DB.get('queue', id); if (!d) return;
   editId = id; const f = d.form || {};
-  $('fTitle').textContent = `Fiche du circuit de ${d.kind === 'collecte' ? 'collecte' : 'balayage'}`;
+  const mob = d.kind === 'mobilier';
+  $('fTitle').textContent = mob ? 'Fiche du mobilier urbain' : `Fiche du circuit de ${d.kind === 'collecte' ? 'collecte' : 'balayage'}`;
+  show($('fLen').closest('.sum'), !mob);
+  document.querySelectorAll('.ftab .cOnly').forEach(r => show(r, !mob)); document.querySelectorAll('.ftab .mOnly').forEach(r => show(r, mob));
   $('fLen').textContent = fmtLen(lineLen(d)); $('fDur').textContent = d.elapsed ? fmtDur(d.elapsed) : '—'; $('fPoi').textContent = d.pois.length;
   show($('fDelegRow'), isAdmin());
   const apply = (keep) => {
@@ -699,24 +740,27 @@ async function openForm(id) {
   if (f.region) { $('fRegion').value = f.region; fillDepts(f.departement); }
   $('fCommune').value = f.commune || ''; $('fName').value = f.name || ''; $('fFreq').value = f.frequence || '';
   $('fRot').value = f.rotation ?? ''; $('fShift').value = f.shift || '';
+  $('fMType').value = f.mtype || ''; $('fEtat').value = f.etat || ''; $('fEmpl').value = f.emplacement || '';
   $('fJours').querySelectorAll('input').forEach(i => i.checked = (f.jours || []).includes(i.value));
   $('fErr').textContent = ''; show($('formSheet'));
 }
 function readForm() {
   const v = id => $(id).value.trim();
   return {region:v('fRegion'), departement:v('fDept'), commune:v('fCommune'), name:v('fName'), frequence:v('fFreq'),
-    rotation:v('fRot') ? parseInt(v('fRot'), 10) : null, shift:v('fShift'),
+    rotation:v('fRot') ? parseInt(v('fRot'), 10) : null, shift:v('fShift'), mtype:v('fMType'), etat:v('fEtat'), emplacement:v('fEmpl'),
     jours:[...$('fJours').querySelectorAll('input:checked')].map(i => i.value),
     project_id:isAdmin() ? +$('fDeleg').value : null};
 }
 $('fClose').onclick = () => show($('formSheet'), false);
 $('fSave').onclick = async () => {
   const f = readForm();
-  const miss = [['region','la région'],['departement','le département'],['commune','la commune'],['name','le nom du circuit'],['frequence','la fréquence'],['shift','le shift']].filter(([k]) => !f[k]).map(([, l]) => l);
-  if (!(f.rotation >= 1)) miss.push('la rotation');
-  if (!f.jours.length) miss.push('au moins un jour');
-  if (miss.length) { $('fErr').textContent = 'À remplir : ' + miss.join(', ') + '.'; return; }
   const d = await DB.get('queue', editId); if (!d) return;
+  const mob = d.kind === 'mobilier';
+  const req = [['region','la région'],['departement','le département'],['commune','la commune']].concat(mob ? [['mtype','le type de mobilier'],['etat','l\'état']] : [['name','le nom du circuit'],['frequence','la fréquence'],['shift','le shift']]);
+  const miss = req.filter(([k]) => !f[k]).map(([, l]) => l);
+  if (!mob && !(f.rotation >= 1)) miss.push('la rotation');
+  if (!mob && !f.jours.length) miss.push('au moins un jour');
+  if (miss.length) { $('fErr').textContent = 'À remplir : ' + miss.join(', ') + '.'; return; }
   d.form = f; d.status = 'enregistre';
   await DB.set('queue', d.id, d); show($('formSheet'), false); await loadMine();
   toast('Fiche enregistrée. Appuyez sur « Déployer » pour l\'envoyer sur la plateforme.', 5000);
@@ -724,12 +768,12 @@ $('fSave').onclick = async () => {
 $('fDelete').onclick = async () => {
   if (!await confirmBox('Supprimer ce circuit ?', 'Le tracé, les repères et les photos de ce circuit seront effacés du téléphone. Cette action est définitive.')) return;
   const d = await DB.get('queue', editId);
-  if (d) { for (const p of d.pois) for (const id of p.photos) await DB.del('photos', id); await DB.del('queue', d.id); }
+  if (d) { for (const id of [...(d.photos || []), ...d.pois.flatMap(p => p.photos)]) await DB.del('photos', id); await DB.del('queue', d.id); }
   show($('formSheet'), false); loadMine(); refreshQueue();
 };
 async function deploy(id) {
   const d = await DB.get('queue', id); if (!d) return;
-  if (!await confirmBox('Déployer ce circuit ?', `« ${d.form.name} » sera envoyé sur la plateforme SIG SONAGED et visible dans le plugin QGIS.`)) return;
+  if (!await confirmBox(d.kind === 'mobilier' ? 'Déployer ce mobilier ?' : 'Déployer ce circuit ?', `« ${d.kind === 'mobilier' ? (d.form.emplacement || d.form.mtype) : d.form.name} » sera envoyé sur la plateforme SIG SONAGED et visible dans le plugin QGIS.`)) return;
   d.status = 'a_envoyer'; await DB.set('queue', d.id, d);
   await loadMine(); refreshQueue();
   if (navigator.onLine) sync(); else toast('Pas de réseau : le circuit sera déployé automatiquement au retour de la connexion.', 5000);
@@ -745,6 +789,21 @@ async function sync() {
     for (const item of (await DB.all('queue')).filter(x => stOf(x) === 'a_envoyer')) {
       try {
         item.uploaded = item.uploaded || {};
+        for (const id of item.photos || []) if (!item.uploaded[id]) {
+          const blob = await DB.get('photos', id);
+          if (blob) { item.uploaded[id] = await uploadPhoto(blob, item.id); await DB.set('queue', item.id, item); }
+        }
+        if (item.kind === 'mobilier') {
+          const f = item.form;
+          const r = await rpc('web_submit_furniture', {p_token:S.session.token, p_type:f.mtype, p_commune:f.commune, p_lon:item.point[0], p_lat:item.point[1],
+            p_attributes:{region:f.region, departement:f.departement, etat:f.etat, emplacement:f.emplacement || null, releve_le:new Date(item.created).toISOString(),
+              photos:(item.photos || []).map(id => item.uploaded[id]).filter(Boolean), position:item.point[3] != null ? {mode:'gps', precision_m:item.point[3]} : {mode:'carte'}},
+            p_client_uuid:item.id, p_project_id:f.project_id});
+          await DB.del('queue', item.id);
+          for (const id of item.photos || []) await DB.del('photos', id);
+          ok++; toast(`Mobilier « ${f.emplacement || f.mtype} » déployé sur la plateforme : code ${r.code}`, 5000);
+          continue;
+        }
         for (const p of item.pois) for (const id of p.photos) if (!item.uploaded[id]) {
           const blob = await DB.get('photos', id);
           if (blob) { item.uploaded[id] = await uploadPhoto(blob, item.id); await DB.set('queue', item.id, item); }
