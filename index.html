@@ -1107,6 +1107,7 @@ async function openForm(id) {
   const mob = d.kind === 'mobilier';
   $('fTitle').textContent = mob ? 'Fiche du mobilier urbain' : `Fiche du circuit de ${d.kind === 'collecte' ? 'collecte' : 'balayage'}`;
   show($('fLen').closest('.sum'), !mob);
+  show($('fDelete'), !mob);   // fiche du mobilier : pas de bouton « Supprimer ce circuit »
   document.querySelectorAll('.ftab .cOnly').forEach(r => show(r, !mob)); document.querySelectorAll('.ftab .mOnly').forEach(r => show(r, mob));
   $('fLen').textContent = fmtLen(lineLen(d)); $('fDur').textContent = d.elapsed ? fmtDur(d.elapsed) : '—'; $('fPoi').textContent = d.pois.length;
   show($('fDelegRow'), isAdmin());
