@@ -128,7 +128,7 @@ h2{font-size:20px;margin:0 0 6px}
 .stats span{font-size:12px;color:var(--mut)}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row .btn{flex:1 1 30%}
 .panel .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.panel .row .btn{padding:0 10px}
-#ctlGps{grid-template-columns:repeat(3,minmax(0,1fr))}#ctlGps .wide{grid-column:1/-1}#ctlGps .btn{padding:0 4px;white-space:nowrap;font-size:clamp(13px,4vw,16px)}
+#ctlGps,#ctlMobBtns{grid-template-columns:repeat(3,minmax(0,1fr))}#ctlGps .wide,#ctlMobBtns .wide{grid-column:1/-1}#ctlMobBtns .btn:not(.wide){white-space:normal!important;line-height:1.15;text-align:center;font-size:clamp(13px,3.8vw,15px)}#ctlGps .btn,#ctlMobBtns .btn{padding:0 4px;white-space:nowrap;font-size:clamp(13px,4vw,16px)}
 .seg{display:flex;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:10px}
 .seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;font-weight:700;cursor:pointer;color:var(--mut)}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
@@ -157,10 +157,11 @@ h2{font-size:20px;margin:0 0 6px}
     </div>
     <div id="ctlMob" class="hide">
       <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b id="mPos">—</b><span>Position du mobilier</span></div><div><b id="mPh">0</b><span>Photo(s)</span></div></div>
-      <div class="row">
-        <button class="btn" id="bHere">📍 Ma position</button>
-        <span class="btn sec filebtn">📷 Photo<input type="file" accept="image/*" capture="environment" id="mobFile" multiple></span>
-        <button class="btn red" id="bEnd3" style="grid-column:1/-1">■ Terminer</button>
+      <div class="row" id="ctlMobBtns">
+        <button class="btn sec" id="bHere">📍 Ma position</button>
+        <button class="btn" id="bEnd3">➕ Ajouter un point</button>
+        <button class="btn red" id="bMobDel">✕ Supprimer</button>
+        <span class="btn sec filebtn wide">📷 Photo<input type="file" accept="image/*" capture="environment" id="mobFile" multiple></span>
       </div>
       <p class="mut" style="margin:8px 0 0">Placez le mobilier à votre position GPS, ou touchez la carte à l'endroit exact.</p>
     </div>
@@ -1000,7 +1001,7 @@ async function finishTrace() {
   if (d.state === 'rec') pauseRec();
   if (d.kind === 'mobilier') {
     if (!d.point) { toast('Placez d\'abord le mobilier : « Ma position » ou touchez la carte.'); return; }
-    if (!await confirmBox('Terminer ce relevé ?', 'Le mobilier sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
+    if (!await confirmBox('Ajouter ce point ?', 'Le mobilier sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
   } else {
     if (!d.segs.some(s => s.length >= 2)) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
     if (!await confirmBox('Terminer le tracé ?', 'Le circuit sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
@@ -1020,6 +1021,14 @@ $('bHere').onclick = () => {
   if (!f || Date.now() - f[2] > 30000) { toast('Position GPS pas encore disponible. Patientez à découvert, ou touchez la carte.'); return; }
   if (f[3] > GPS_MAX_ACC) { toast(`GPS trop imprécis (± ${f[3]} m). Attendez un meilleur signal, ou touchez la carte à l'endroit exact.`, 5000); return; }
   S.draft.point = f; draw(); saveDraft(); map.setView([f[1], f[0]], 18); toast('Position du mobilier relevée');
+};
+// Supprimer : efface la position posée et les photos du mobilier en cours (on recommence le relevé)
+$('bMobDel').onclick = async () => {
+  const d = S.draft; if (!d) return;
+  if (!d.point && !(d.photos || []).length) { toast('Rien à supprimer : aucune position ni photo.'); return; }
+  if (!await confirmBox('Supprimer ce relevé ?', 'La position et les photos de ce mobilier seront effacées. Vous pourrez le replacer.')) return;
+  for (const id of d.photos || []) await DB.del('photos', id);
+  d.point = null; d.photos = []; draw(); saveDraft(); toast('Relevé effacé');
 };
 $('mobFile').onchange = async e => {
   S.draft.photos = S.draft.photos || [];
