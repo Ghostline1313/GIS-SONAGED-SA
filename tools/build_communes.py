@@ -64,8 +64,14 @@ def main(src, dst):
                 return items[i][0]
         return None
 
+    for k in sorted(lv, key=int):
+        print(f'  niveau {k} :', [n for n, _ in lv[k][:6]])
     regs, treg = index('4')
-    deps, tdep = index('6')
+    # Départements : le niveau (5 ou 6) qui compte le plus de limites au Sénégal (46 départements)
+    cands = {k: index(k) for k in ('5', '6')}
+    dlev = min(cands, key=lambda k: abs(len(cands[k][0]) - 46))
+    deps, tdep = cands[dlev]
+    print(f'Régions : niveau 4 ({len(regs)}) ; départements : niveau {dlev} ({len(deps)})')
     l8, _ = index('8')
     l9, _ = index('9')
     # Villes découpées en communes d'arrondissement : on remplace la ville par ses arrondissements
