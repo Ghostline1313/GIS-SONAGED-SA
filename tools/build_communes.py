@@ -16,6 +16,7 @@ import collections
 import datetime
 import json
 import os
+import re
 import sys
 
 import osmium
@@ -45,6 +46,14 @@ def load(src):
             poly = poly.buffer(0)
         out[t.get('admin_level')].append((name.strip(), poly))
     return out
+
+
+PREFIXES = re.compile(r"^(Commune d'arrondissement|Commune|Département|Région|Arrondissement)\s+(de la |de l'|du |des |de |d')?", re.I)
+
+
+def clean(n):
+    n = PREFIXES.sub('', n.strip()).strip()
+    return n[:1].upper() + n[1:]
 
 
 def main(src, dst):
@@ -90,7 +99,7 @@ def main(src, dst):
         if not r or not d:
             orphelins += 1
             continue
-        tree[r.replace('Région de ', '')][d.replace('Département de ', '')].add(n)
+        tree[clean(r)][clean(d)].add(clean(n))
     data = {
         'v': datetime.date.today().isoformat(),
         'niveaux': stats,
