@@ -536,6 +536,7 @@ function draw() {
   const d = S.draft; if (!d || !map) return;
   lineL.clearLayers(); poiL.clearLayers();
   if (d.kind === 'mobilier') {
+    for (const q of S.mobDone || []) L.circleMarker([q[1], q[0]], {radius:8, color:'#fff', weight:2, fillColor:'#6b7f73', fillOpacity:.9}).bindTooltip('Point déjà ajouté').addTo(lineL);
     if (d.point) L.circleMarker([d.point[1], d.point[0]], {radius:12, color:'#fff', weight:3, fillColor:'#1f4e79', fillOpacity:1}).bindTooltip('Mobilier').addTo(lineL);
     $('mPos').textContent = d.point ? (d.point[3] != null ? `GPS ± ${d.point[3]} m` : 'Placée sur la carte') : '—';
     $('mPh').textContent = (d.photos || []).length; return;
@@ -602,7 +603,12 @@ function pauseRec() { const d = S.draft; if (d.runStart) { d.elapsed += (Date.no
 $('bPause').onclick = pauseRec;
 $('bUndo').onclick = () => { const s = S.draft.segs.at(-1); if (s.length) s.pop(); else if (S.draft.segs.length > 1) { S.draft.segs.pop(); (S.draft.snap || []).length = S.draft.segs.length; } draw(); saveDraft(); snapSoon(true); };
 $('bNewSeg').onclick = () => { if (S.draft.segs.at(-1).length) { S.draft.segs.push([]); toast('Nouveau tronçon : touchez la carte pour le tracer.'); } };
-$('bBack').onclick = () => { if (S.draft?.state === 'rec') pauseRec(); clearInterval(S.timer); goHome(); };
+$('bBack').onclick = async () => {
+  if (S.draft?.state === 'rec') pauseRec(); clearInterval(S.timer);
+  // Mobilier vide (aucune position ni photo) : pas de relevé « en cours » à reprendre
+  if (S.draft?.kind === 'mobilier' && !S.draft.point && !(S.draft.photos || []).length) { await DB.del('kv', 'draft'); S.draft = null; }
+  S.mobCount = 0; S.mobDone = []; goHome();
+};
 
 function startGps() {
   if (S.watch != null) return;
@@ -1001,7 +1007,14 @@ async function finishTrace() {
   if (d.state === 'rec') pauseRec();
   if (d.kind === 'mobilier') {
     if (!d.point) { toast('Placez d\'abord le mobilier : « Ma position » ou touchez la carte.'); return; }
-    if (!await confirmBox('Ajouter ce point ?', 'Le mobilier sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
+    if (!await confirmBox('Ajouter ce point ?', 'Le mobilier sera ajouté à « Mes circuits » (fiche à remplir ensuite avec « Enregistrer »). L\'écran reste ouvert pour le point suivant.')) return;
+    // Mobilier : on enregistre et on reste sur l'écran, prêt pour le point suivant
+    d.state = 'done'; d.status = 'a_completer';
+    await DB.set('queue', d.id, d);
+    S.mobCount = (S.mobCount || 0) + 1; (S.mobDone = S.mobDone || []).push(d.point);
+    S.draft = newDraft('mobilier'); await DB.set('kv', 'draft', S.draft);
+    draw(); toast(`Point ajouté (${S.mobCount} depuis l'ouverture de l'écran). Placez le suivant, ou revenez à l'accueil.`, 4500);
+    return;
   } else {
     if (!d.segs.some(s => s.length >= 2)) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
     if (!await confirmBox('Terminer le tracé ?', 'Le circuit sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
