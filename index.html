@@ -163,7 +163,7 @@ h2{font-size:20px;margin:0 0 6px}
         <button class="btn red" id="bMobDel">✕ Supprimer</button>
         <span class="btn sec filebtn wide">📷 Photo<input type="file" accept="image/*" capture="environment" id="mobFile" multiple></span>
       </div>
-      <p class="mut" style="margin:8px 0 0">Placez le mobilier à votre position GPS, ou touchez la carte à l'endroit exact.</p>
+      <p class="mut" style="margin:8px 0 0">Prenez d'abord la photo si besoin. « Ma position » relève le point et ouvre sa fiche ; ou touchez la carte à l'endroit exact puis « Ajouter un point ».</p>
     </div>
     <p class="mut" id="manHint" style="margin:8px 0 0" hidden>Touchez la carte pour poser les points du circuit, dans l'ordre du parcours.</p>
   </div>
@@ -1058,13 +1058,13 @@ async function finishTrace() {
   if (d.state === 'rec') pauseRec();
   if (d.kind === 'mobilier') {
     if (!d.point) { toast('Placez d\'abord le mobilier : « Ma position » ou touchez la carte.'); return; }
-    if (!await confirmBox('Ajouter ce point ?', 'Le mobilier sera ajouté à « Mes circuits » (fiche à remplir ensuite avec « Enregistrer »). L\'écran reste ouvert pour le point suivant.')) return;
-    // Mobilier : on enregistre et on reste sur l'écran, prêt pour le point suivant
+    // Mobilier : le point est gardé et sa fiche s'ouvre tout de suite, sur cet écran.
+    // Après « Enregistrer », l'écran reste prêt pour le mobilier suivant.
     d.state = 'done'; d.status = 'a_completer';
     await DB.set('queue', d.id, d);
     S.mobCount = (S.mobCount || 0) + 1; (S.mobDone = S.mobDone || []).push(d.point);
     S.draft = S.drafts.mobilier = newDraft('mobilier'); await DB.set('kv', dkey('mobilier'), S.draft);
-    draw(); toast(`Point ajouté (${S.mobCount} depuis l'ouverture de l'écran). Placez le suivant, ou revenez à l'accueil.`, 4500);
+    draw(); await openForm(d.id);
     return;
   } else {
     if (!d.segs.some(s => s.length >= 2)) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
@@ -1084,7 +1084,8 @@ $('bHere').onclick = () => {
   const f = S.lastFix;
   if (!f || Date.now() - f[2] > 30000) { toast('Position GPS pas encore disponible. Patientez à découvert, ou touchez la carte.'); return; }
   if (f[3] > GPS_MAX_ACC) { toast(`GPS trop imprécis (± ${f[3]} m). Attendez un meilleur signal, ou touchez la carte à l'endroit exact.`, 5000); return; }
-  S.draft.point = f; draw(); saveDraft(); map.setView([f[1], f[0]], 18); toast('Position du mobilier relevée');
+  S.draft.point = f; draw(); saveDraft(); map.setView([f[1], f[0]], 18);
+  finishTrace();   // ouvre directement la fiche du mobilier
 };
 // Supprimer : efface la position posée et les photos du mobilier en cours (on recommence le relevé)
 $('bMobDel').onclick = async () => {
@@ -1136,7 +1137,10 @@ function readForm() {
     jours:[...$('fJours').querySelectorAll('input:checked')].map(i => i.value),
     project_id:isAdmin() ? +$('fDeleg').value : null};
 }
-$('fClose').onclick = () => show($('formSheet'), false);
+$('fClose').onclick = () => {
+  show($('formSheet'), false);
+  if (!$('rec').classList.contains('hide') && S.draft?.kind === 'mobilier') toast('Fiche non remplie : le mobilier est gardé dans « Mes circuits » (à compléter).', 4500);
+};
 $('fSave').onclick = async () => {
   const f = readForm();
   const d = await DB.get('queue', editId); if (!d) return;
@@ -1148,7 +1152,8 @@ $('fSave').onclick = async () => {
   if (miss.length) { $('fErr').textContent = 'À remplir : ' + miss.join(', ') + '.'; return; }
   d.form = f; d.status = 'enregistre';
   await DB.set('queue', d.id, d); show($('formSheet'), false); await loadMine();
-  toast('Fiche enregistrée. Appuyez sur « Déployer » pour l\'envoyer sur la plateforme.', 5000);
+  if (mob && !$('rec').classList.contains('hide')) toast(`Mobilier enregistré (${S.mobCount || 1} depuis l'ouverture de l'écran). Placez le suivant, ou revenez à l'accueil pour le déployer.`, 5000);
+  else toast('Fiche enregistrée. Appuyez sur « Déployer » pour l\'envoyer sur la plateforme.', 5000);
 };
 $('fDelete').onclick = async () => {
   if (!await confirmBox('Supprimer ce circuit ?', 'Le tracé, les repères et les photos de ce circuit seront effacés du téléphone. Cette action est définitive.')) return;
