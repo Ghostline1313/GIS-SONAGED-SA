@@ -147,12 +147,12 @@ h2{font-size:20px;margin:0 0 6px}
       <button class="btn" id="bStart">▶ Démarrer</button>
       <button class="btn warn" id="bPause" disabled>❚❚ Pause</button>
       <button class="btn red" id="bEnd">■ Terminer</button>
-      <button class="btn sec wide" id="bPoi">+ Repère / photo</button>
+      <button class="btn sec wide" id="bPoi">+ Repère</button>
     </div>
     <div class="row hide" id="ctlMan">
       <button class="btn sec" id="bUndo">↶ Annuler point</button>
       <button class="btn sec" id="bNewSeg">Nouveau tronçon</button>
-      <button class="btn sec" id="bPoi2">+ Repère / photo</button>
+      <button class="btn sec" id="bPoi2">+ Repère</button>
       <button class="btn red" id="bEnd2">■ Terminer</button>
     </div>
     <div id="ctlMob" class="hide">
@@ -190,9 +190,6 @@ h2{font-size:20px;margin:0 0 6px}
   <input id="poiLabel" maxlength="120" placeholder="ex. Point de regroupement marché, carrefour…">
   <label for="poiNote">Observation</label>
   <textarea id="poiNote" placeholder="Facultatif"></textarea>
-  <label>Photos</label>
-  <span class="btn sec filebtn">📷 Prendre / choisir une photo<input type="file" accept="image/*" capture="environment" id="poiFile" multiple></span>
-  <div class="thumbs" id="poiThumbs"></div>
   <div class="row" style="margin-top:16px"><button class="btn sec" id="poiCancel">Annuler</button><button class="btn" id="poiOk">Ajouter le repère</button></div>
 </div></div>
 
@@ -933,16 +930,9 @@ async function compress(file) {
     return await new Promise(r => cv.toBlob(b => r(b || file), 'image/jpeg', .78));
   } catch { return file; }
 }
-$('poiFile').onchange = async e => {
-  for (const f of e.target.files) {
-    const b = await compress(f), id = uuid(); await DB.set('photos', id, b); S.pendingPhotos.push(id);
-    const img = document.createElement('img'); img.src = URL.createObjectURL(b); img.alt = 'Photo'; $('poiThumbs').append(img);
-  }
-  e.target.value = '';
-};
 
 /* ================= Repères ================= */
-function openPoi() { S.pendingPhotos = []; $('poiThumbs').innerHTML = ''; $('poiNote').value = ''; $('poiLabel').value = ''; show($('poiSheet')); }
+function openPoi() { S.pendingPhotos = []; $('poiNote').value = ''; $('poiLabel').value = ''; show($('poiSheet')); }
 $('bPoi').onclick = $('bPoi2').onclick = openPoi;
 $('poiCancel').onclick = async () => { for (const id of S.pendingPhotos) await DB.del('photos', id); S.pendingPhotos = []; show($('poiSheet'), false); };
 $('poiOk').onclick = () => {
