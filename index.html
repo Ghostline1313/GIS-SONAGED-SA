@@ -128,6 +128,7 @@ h2{font-size:20px;margin:0 0 6px}
 .stats span{font-size:12px;color:var(--mut)}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row .btn{flex:1 1 30%}
 .panel .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.panel .row .btn{padding:0 10px}
+#ctlGps{grid-template-columns:repeat(3,minmax(0,1fr))}#ctlGps .wide{grid-column:1/-1}#ctlGps .btn{padding:0 4px;white-space:nowrap;font-size:clamp(13px,4vw,16px)}
 .seg{display:flex;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:10px}
 .seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;font-weight:700;cursor:pointer;color:var(--mut)}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
@@ -144,9 +145,9 @@ h2{font-size:20px;margin:0 0 6px}
     <div class="stats" id="statsLine"><div><b id="sLen">0 m</b><span>Longueur</span></div><div><b id="sTime">00:00</b><span>Durée</span></div><div><b id="sPts">0</b><span>Points · <span id="sPoi">0</span> repères</span></div></div>
     <div class="row" id="ctlGps">
       <button class="btn" id="bStart">▶ Démarrer</button>
-      <button class="btn warn hide" id="bPause">❚❚ Pause</button>
-      <button class="btn sec" id="bPoi">+ Repère / photo</button>
+      <button class="btn warn" id="bPause" disabled>❚❚ Pause</button>
       <button class="btn red" id="bEnd">■ Terminer</button>
+      <button class="btn sec wide" id="bPoi">+ Repère / photo</button>
     </div>
     <div class="row hide" id="ctlMan">
       <button class="btn sec" id="bUndo">↶ Annuler point</button>
@@ -578,8 +579,9 @@ function setMode(m, silent) {
 $('mGps').onclick = () => setMode('gps'); $('mMan').onclick = () => setMode('man');
 function updCtl() {
   const st = S.draft.state;
-  $('bStart').textContent = st === 'idle' ? '▶ Démarrer' : '▶ Reprendre';
-  show($('bStart'), st !== 'rec'); show($('bPause'), st === 'rec');
+  // Démarrer | Pause | Terminer toujours visibles ; seul le bouton utile est actif
+  $('bStart').textContent = st === 'idle' ? '▶ Démarrer' : st === 'rec' ? '● En cours' : '▶ Reprendre';
+  $('bStart').disabled = st === 'rec'; $('bPause').disabled = st !== 'rec';
   const p = $('pState'); show(p, st !== 'idle');
   p.textContent = st === 'rec' ? '● Enregistrement' : 'En pause'; p.className = 'pill ' + (st === 'rec' ? 'bad' : 'mid');
   if (st !== 'rec') show($('pWeak'), false);
