@@ -32,7 +32,7 @@ jobs:
         run: pip install osmium shapely
 
       - name: Extrait OSM Sénégal
-        run: curl -fsSL -o senegal.osm.pbf https://download.geofabrik.de/africa/senegal-and-gambia-latest.osm.pbf
+        run: curl -fsSL --retry 6 --retry-all-errors --retry-delay 20 -o senegal.osm.pbf https://download.geofabrik.de/africa/senegal-and-gambia-latest.osm.pbf
 
       - name: Découpage de la voirie
         run: python tools/build_roads.py senegal.osm.pbf out

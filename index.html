@@ -201,7 +201,7 @@ h2{font-size:20px;margin:0 0 6px}
     <tr id="fDelegRow" class="hide"><th><label for="fDeleg">Délégation</label></th><td><select id="fDeleg"></select></td></tr>
     <tr><th><label for="fRegion">Région *</label></th><td><select id="fRegion"></select></td></tr>
     <tr><th><label for="fDept">Département *</label></th><td><select id="fDept"></select></td></tr>
-    <tr><th><label for="fCommune">Commune *</label></th><td><input id="fCommune" list="communes" placeholder="Commune"><datalist id="communes"></datalist></td></tr>
+    <tr><th><label for="fCommune">Commune *</label></th><td><select id="fCommune"></select><input id="fCommuneTxt" class="hide" placeholder="Commune"></td></tr>
     <tr class="cOnly"><th><label for="fName">Nom du circuit *</label></th><td><input id="fName" placeholder="ex. Avenue Blaise Diagne"></td></tr>
     <tr class="cOnly"><th><label for="fFreq">Fréquence *</label></th><td><input id="fFreq" list="freqs" placeholder="ex. Quotidienne"><datalist id="freqs"><option value="Quotidienne"><option value="6 jours sur 7"><option value="5 jours sur 7"><option value="3 fois par semaine"><option value="2 fois par semaine"><option value="Hebdomadaire"></datalist></td></tr>
     <tr class="cOnly"><th><label for="fRot">Rotation *</label></th><td><input id="fRot" type="number" min="1" step="1" inputmode="numeric" placeholder="Nombre de rotations"></td></tr>
@@ -1046,8 +1046,42 @@ const DEPTS = {
 $('fJours').innerHTML = JOURS.map(j => `<label><input type="checkbox" value="${j}">${j}</label>`).join('');
 $('fRegion').innerHTML = '<option value="">—</option>' + Object.keys(DEPTS).map(r => `<option>${esc(r)}</option>`).join('');
 function fillDepts(sel) { const l = DEPTS[$('fRegion').value] || []; $('fDept').innerHTML = '<option value="">—</option>' + l.map(d => `<option>${esc(d)}</option>`).join(''); if (sel && l.includes(sel)) $('fDept').value = sel; }
-$('fRegion').onchange = () => fillDepts();
-function fillCommunes(list) { $('communes').innerHTML = (list || []).map(c => `<option value="${esc(c)}">`).join(''); }
+$('fRegion').onchange = () => { fillDepts(); fillCommunes(''); };
+$('fDept').onchange = () => fillCommunes('');
+
+/* ---- Communes officielles par région et département (limites OSM, régénérées chaque mois
+   par le workflow GitHub, branche roads-data). La commune se choisit dans une liste. ---- */
+const COMMUNES_URLS = ['https://raw.githubusercontent.com/ghostline1313/GIS-SONAGED-SA/roads-data/communes.json', 'https://cdn.jsdelivr.net/gh/ghostline1313/GIS-SONAGED-SA@roads-data/communes.json'];
+let COMMUNES = null, comFallback = [];
+const nkey = x => (x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+function setCommunes(j) {
+  const m = {};
+  for (const [r, ds] of Object.entries(j.regions || {})) { const mr = m[nkey(r)] = {}; for (const [d, c] of Object.entries(ds)) mr[nkey(d)] = c; }
+  COMMUNES = m;
+}
+async function loadCommunes() {
+  if (!COMMUNES) { const c = await DB.get('kv', 'communes').catch(() => null); if (c) setCommunes(c); }
+  if (!navigator.onLine) return;
+  for (const u of COMMUNES_URLS) {
+    const j = await getJSON(u, 20000);
+    if (j?.regions && Object.keys(j.regions).length) {
+      setCommunes(j); DB.set('kv', 'communes', j).catch(() => {});
+      if (!$('formSheet').classList.contains('hide')) fillCommunes(communeValue());
+      return;
+    }
+  }
+}
+function deptCommunes() { return COMMUNES?.[nkey($('fRegion').value)]?.[nkey($('fDept').value)] || null; }
+// Liste déroulante des communes du département choisi ; sans liste disponible : saisie libre
+function fillCommunes(sel) {
+  const list = deptCommunes() || comFallback, s = $('fCommune'), txt = $('fCommuneTxt');
+  if (list.length) {
+    show(s, true); show(txt, false);
+    s.innerHTML = `<option value="">${$('fDept').value ? '— Choisir la commune —' : '— Choisir d\'abord le département —'}</option>` + list.map(c => `<option>${esc(c)}</option>`).join('');
+    s.value = list.find(c => nkey(c) === nkey(sel)) || '';
+  } else { show(s, false); show(txt, true); txt.value = sel || ''; }
+}
+function communeValue() { return $('fCommune').classList.contains('hide') ? $('fCommuneTxt').value.trim() : $('fCommune').value; }
 function delegDefaults(pid) {
   const pr = (S.session.projects || []).find(p => p.id == pid);
   return pr ? {region:pr.region_name, communes:pr.communes, dept:(pr.name || '').replace(/^Délégation /, '')} : {region:S.session.region_name, communes:S.session.communes, dept:(S.session.project_name || '').replace(/^Délégation /, '')};
@@ -1103,6 +1137,7 @@ $('mobFile').onchange = async e => {
 
 let editId = null;
 async function openForm(id) {
+  if (!COMMUNES) loadCommunes();
   const d = await DB.get('queue', id); if (!d) return;
   editId = id; const f = d.form || {};
   const mob = d.kind === 'mobilier';
@@ -1114,8 +1149,9 @@ async function openForm(id) {
   show($('fDelegRow'), isAdmin());
   const apply = (keep) => {
     const def = delegDefaults(isAdmin() ? $('fDeleg').value : S.session.project_id);
-    fillCommunes(def.communes);
-    if (!keep) { $('fRegion').value = def.region || ''; fillDepts(def.dept); }
+    // Secours si la liste officielle n'est pas encore téléchargée : communes de la délégation, sans doublons
+    const seen = new Set(); comFallback = (def.communes || []).filter(c => !seen.has(nkey(c)) && seen.add(nkey(c)));
+    if (!keep) { $('fRegion').value = def.region || ''; fillDepts(def.dept); fillCommunes(''); }
   };
   if (isAdmin()) {
     $('fDeleg').innerHTML = (S.session.projects || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
@@ -1124,7 +1160,7 @@ async function openForm(id) {
   }
   apply(!!f.region);
   if (f.region) { $('fRegion').value = f.region; fillDepts(f.departement); }
-  $('fCommune').value = f.commune || ''; $('fName').value = f.name || ''; $('fFreq').value = f.frequence || '';
+  fillCommunes(f.commune || ''); $('fName').value = f.name || ''; $('fFreq').value = f.frequence || '';
   $('fRot').value = f.rotation ?? ''; $('fShift').value = f.shift || '';
   $('fMType').value = f.mtype || ''; $('fEtat').value = f.etat || ''; $('fEmpl').value = f.emplacement || '';
   $('fJours').querySelectorAll('input').forEach(i => i.checked = (f.jours || []).includes(i.value));
@@ -1132,7 +1168,7 @@ async function openForm(id) {
 }
 function readForm() {
   const v = id => $(id).value.trim();
-  return {region:v('fRegion'), departement:v('fDept'), commune:v('fCommune'), name:v('fName'), frequence:v('fFreq'),
+  return {region:v('fRegion'), departement:v('fDept'), commune:communeValue(), name:v('fName'), frequence:v('fFreq'),
     rotation:v('fRot') ? parseInt(v('fRot'), 10) : null, shift:v('fShift'), mtype:v('fMType'), etat:v('fEtat'), emplacement:v('fEmpl'),
     jours:[...$('fJours').querySelectorAll('input:checked')].map(i => i.value),
     project_id:isAdmin() ? +$('fDeleg').value : null};
@@ -1290,7 +1326,7 @@ function initAutoUpdate() {
   S.session = await DB.get('kv', 'session');
   if (S.session && new Date(S.session.expires_at) < new Date()) { S.session = null; await DB.del('kv', 'session'); }
   if (!S.session) return showScreen('login');
-  await goHome(); sync();
+  await goHome(); sync(); loadCommunes();
   if (navigator.onLine) rpc('web_me', {p_token:S.session.token}).then(me => { Object.assign(S.session, me); DB.set('kv', 'session', S.session); if (!$('home').classList.contains('hide')) goHome(); }).catch(() => {});
 })();
 }
