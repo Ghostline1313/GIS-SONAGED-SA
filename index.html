@@ -136,7 +136,7 @@ h2{font-size:20px;margin:0 0 6px}
   <div class="top"><button class="btn sec" id="bBack" style="min-height:40px;padding:0 12px" aria-label="Retour à l'accueil">←</button><div><b id="rTitle">Nouveau circuit</b><small id="rSub"></small></div><div class="sp"></div><span class="net" id="net2">En ligne</span></div>
   <div class="mapbox">
     <div id="map"></div>
-    <div class="hud"><span class="pill" id="pAcc">GPS : recherche…</span><span class="pill hide" id="pState"></span><span class="pill bad hide" id="pWeak" style="flex-basis:100%;border-radius:12px;font-weight:600"></span></div>
+    <div class="hud"><span class="pill" id="pAcc">GPS : recherche…</span><span class="pill hide" id="pState"></span><button type="button" class="pill ok hide" id="pSnap" title="Caler le tracé sur la route OSM la plus proche" aria-label="Activer ou désactiver le calage sur la route">🛣 Calé sur la route</button><span class="pill bad hide" id="pWeak" style="flex-basis:100%;border-radius:12px;font-weight:600"></span></div>
     <div class="fab" style="bottom:12px"><button id="bLayer" title="Plan / Satellite" aria-label="Changer de fond de carte">Sat</button><button id="bCenter" title="Me centrer" aria-label="Centrer sur ma position">◎</button></div>
   </div>
   <div class="panel">
@@ -469,7 +469,7 @@ async function openView(li) {
   }
   vlayer.clearLayers(); setTimeout(() => vmap.invalidateSize(), 60);
   try {
-    const r = local ? {geometry:local.kind === 'mobilier' ? {type:'Point', coordinates:[local.point[0], local.point[1]]} : {type:'MultiLineString', coordinates:local.segs.map(s => s.map(p => [p[0], p[1]]))}, reperes:local.pois}
+    const r = local ? {geometry:local.kind === 'mobilier' ? {type:'Point', coordinates:[local.point[0], local.point[1]]} : {type:'MultiLineString', coordinates:geomSegs(local)}, reperes:local.pois}
                     : await rpc('web_route_geom', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
     const kind = local ? local.kind : li.dataset.kind;
     if (!r) { toast('Tracé introuvable'); return; }
@@ -496,7 +496,7 @@ function newDraft(kind) {
 }
 let saveT;
 function saveDraft() { clearTimeout(saveT); saveT = setTimeout(() => S.draft && DB.set('kv', 'draft', S.draft), 400); }
-function lineLen(d) { let m = 0; for (const s of d.segs) for (let i = 1; i < s.length; i++) m += dist(s[i-1], s[i]); return m; }
+function lineLen(d) { let m = 0; for (const s of geomSegs(d)) for (let i = 1; i < s.length; i++) m += dist(s[i-1], s[i]); return m; }
 function nPts(d) { return d.segs.reduce((a, s) => a + s.length, 0); }
 function elapsed(d) { return d.elapsed + (d.runStart ? (Date.now() - d.runStart) / 1000 : 0); }
 
@@ -514,7 +514,7 @@ function initMap() {
   lyrPlan = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
   lyrSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'© Esri'});
   lineL = L.layerGroup().addTo(map); poiL = L.layerGroup().addTo(map);
-  map.on('click', e => { if (S.draft?.kind === 'mobilier') { S.draft.point = [+e.latlng.lng.toFixed(7), +e.latlng.lat.toFixed(7), Date.now(), null]; draw(); saveDraft(); return; } if (S.draft?.mode === 'man') { S.draft.segs.at(-1).push([+e.latlng.lng.toFixed(7), +e.latlng.lat.toFixed(7), Date.now(), null]); draw(); saveDraft(); } });
+  map.on('click', e => { if (S.draft?.kind === 'mobilier') { S.draft.point = [+e.latlng.lng.toFixed(7), +e.latlng.lat.toFixed(7), Date.now(), null]; draw(); saveDraft(); return; } if (S.draft?.mode === 'man') { S.draft.segs.at(-1).push([+e.latlng.lng.toFixed(7), +e.latlng.lat.toFixed(7), Date.now(), null]); draw(); saveDraft(); snapSoon(true); } });
   map.on('dragstart', () => followMe = false);
 }
 $('bLayer').onclick = () => { satOn = !satOn; if (satOn) { map.removeLayer(lyrPlan); lyrSat.addTo(map); } else { map.removeLayer(lyrSat); lyrPlan.addTo(map); } $('bLayer').textContent = satOn ? 'Plan' : 'Sat'; };
@@ -533,11 +533,12 @@ function draw() {
   if (d.mode === 'gps' && (d.raw || []).length > 1) L.polyline(d.raw.map(p => [p[1], p[0]]), {color:'#1565c0', weight:3, opacity:.7, dashArray:'6 8'}).addTo(lineL);
   const first = d.segs.find(s => s.length)?.[0];
   if (first) L.circleMarker([first[1], first[0]], {radius:7, color:'#fff', weight:3, fillColor:'#2e7d32', fillOpacity:1}).bindTooltip('Départ').addTo(lineL);
-  for (const s of d.segs) if (s.length) {
+  for (const s of geomSegs(d)) if (s.length) {
     L.polyline(s.map(p => [p[1], p[0]]), {color:'#fff', weight:9, opacity:.9}).addTo(lineL);
     L.polyline(s.map(p => [p[1], p[0]]), {color:col, weight:5}).addTo(lineL);
-    if (d.mode === 'man') s.forEach(p => L.circleMarker([p[1], p[0]], {radius:4, color:col, fillColor:'#fff', fillOpacity:1, weight:2}).addTo(lineL));
   }
+  if (d.mode === 'man') for (const s of d.segs) s.forEach(p => L.circleMarker([p[1], p[0]], {radius:4, color:col, fillColor:'#fff', fillOpacity:1, weight:2}).addTo(lineL));
+  updSnapPill();
   for (const p of d.pois) L.circleMarker([p.lat, p.lon], {radius:9, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.label || (p.type || 'Repère').replace(/_/g, ' '))).addTo(poiL);
   $('sLen').textContent = fmtLen(lineLen(d)); $('sPts').textContent = nPts(d); $('sPoi').textContent = d.pois.length;
 }
@@ -550,7 +551,8 @@ function openRec() {
   show($('modeTabs'), !mob); show($('statsLine'), !mob); show($('ctlMob'), mob);
   $('rSub').textContent = S.session.project_name || 'National';
   if (mob) { show($('ctlGps'), false); show($('ctlMan'), false); $('manHint').hidden = true; show($('pState'), false); draw(); startGps(); }
-  else { setMode(d.mode, true); draw(); updCtl(); startGps(); }
+  else { setMode(d.mode, true); draw(); updCtl(); startGps(); snapSoon(true); }
+  show($('pSnap'), !mob);
   if (mob && d.point) map.setView([d.point[1], d.point[0]], 18);
   const all = d.segs.flat(); if (all.length) map.fitBounds(L.latLngBounds(all.map(p => [p[1], p[0]])).pad(.2));
   clearInterval(S.timer); S.timer = setInterval(() => { if (S.draft) $('sTime').textContent = fmtDur(elapsed(S.draft)); }, 1000);
@@ -584,7 +586,7 @@ $('bStart').onclick = () => {
 };
 function pauseRec() { const d = S.draft; if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; } d.state = 'pause'; updCtl(); saveDraft(); keepAwake(false); }
 $('bPause').onclick = pauseRec;
-$('bUndo').onclick = () => { const s = S.draft.segs.at(-1); if (s.length) s.pop(); else if (S.draft.segs.length > 1) S.draft.segs.pop(); draw(); saveDraft(); };
+$('bUndo').onclick = () => { const s = S.draft.segs.at(-1); if (s.length) s.pop(); else if (S.draft.segs.length > 1) { S.draft.segs.pop(); (S.draft.snap || []).length = S.draft.segs.length; } draw(); saveDraft(); snapSoon(true); };
 $('bNewSeg').onclick = () => { if (S.draft.segs.at(-1).length) { S.draft.segs.push([]); toast('Nouveau tronçon : touchez la carte pour le tracer.'); } };
 $('bBack').onclick = () => { if (S.draft?.state === 'rec') pauseRec(); clearInterval(S.timer); goHome(); };
 
@@ -620,7 +622,7 @@ function onFix(pos) {
       const seg = d.segs.at(-1), last = seg.at(-1);
       if (!last || dist(last, pt) >= Math.max(GPS_MIN_STEP, c.accuracy / 3)) { seg.push(pt); d.accs.push(Math.round(c.accuracy)); }
     }
-    draw(); saveDraft();
+    draw(); saveDraft(); snapSoon();
   }
 }
 async function keepAwake(on) {
@@ -630,6 +632,103 @@ async function keepAwake(on) {
   } catch {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.draft?.state === 'rec') keepAwake(true); });
+
+/* ================= Calage du tracé sur la voirie OSM =================
+   Le tracé (points GPS ou points touchés à la main) est « map-matché » sur le réseau
+   routier OpenStreetMap (service OSRM de openstreetmap.de) : le trait suit l'axe central de
+   la route la plus proche, même si l'agent marchait sur le bord, et suit les virages.
+   Les positions GPS d'origine restent sur le téléphone (pointillé bleu). Sans réseau, le
+   calage se fait plus tard (fin du tracé ou envoi). Bouton « Calé sur la route » = activer/désactiver. */
+const SNAP_URLS = {  // serveurs OSRM publics, essayés dans l'ordre
+  collecte:['https://router.project-osrm.org/match/v1/driving/', 'https://routing.openstreetmap.de/routed-car/match/v1/driving/'],
+  balayage:['https://routing.openstreetmap.de/routed-foot/match/v1/foot/', 'https://router.project-osrm.org/match/v1/driving/'],
+};
+const SNAP_MAX = 10;     // points par requête (limite des serveurs publics)
+const SNAP_STEP = 25;    // m : un point envoyé tous les 25 m, le service suit la route entre eux
+let snapBusy = false, snapAgain = false, snapT = null, snapLast = 0, snapErr = false, snapReqT = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function osrmMatch(kind, pts, man) {
+  let err;
+  for (const base of SNAP_URLS[kind] || SNAP_URLS.collecte) {
+    try { return await osrmMatch1(base, pts, man); } catch (e) { err = e; }
+  }
+  throw err;
+}
+async function osrmMatch1(base, pts, man) {
+  const wait = 1100 - (Date.now() - snapReqT); if (wait > 0) await sleep(wait);   // max ~1 requête/s
+  snapReqT = Date.now();
+  let t0 = 0;
+  const ts = pts.map(p => { t0 = Math.max(t0, Math.floor((p[2] || 0) / 1000)); return t0; });
+  const q = ['geometries=geojson', 'overview=full', 'gaps=ignore', 'tidy=false',
+    'radiuses=' + pts.map(p => man ? 30 : Math.round(Math.min(50, Math.max(20, (p[3] || 10) * 1.5)))).join(';')];
+  if (!man && pts.every(p => p[2])) q.push('timestamps=' + ts.join(';'));
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const r = await fetch(base + pts.map(p => p[0].toFixed(6) + ',' + p[1].toFixed(6)).join(';') + '?' + q.join('&'), {signal:ctl.signal});
+    const j = await r.json().catch(() => ({}));
+    if (j.code === 'Ok' && j.matchings?.length) {
+      const out = [];
+      for (const m of j.matchings) for (const c of m.geometry.coordinates) { const p = [+c[0].toFixed(7), +c[1].toFixed(7)]; if (!out.length || dist(out.at(-1), p) > .5) out.push(p); }
+      return out.length >= 2 ? out : null;
+    }
+    if (j.code === 'NoMatch' || j.code === 'NoSegment') return null; // pas de route OSM à proximité : on garde le tracé d'origine
+    throw new Error('calage ' + (j.code || r.status));
+  } finally { clearTimeout(to); }
+}
+function snapValid(seg, st) { return st && st.done <= seg.length && (!st.done || (seg[st.done-1][2] === st.lt && seg[st.done-1][0] === st.lx)); }
+async function snapSeg(d, i, final) {
+  const seg = d.segs[i]; d.snap = d.snap || [];
+  if (!snapValid(seg, d.snap[i])) d.snap[i] = {done:0, coords:[]};
+  const st = d.snap[i];
+  for (;;) {
+    const start = st.done ? st.done - 1 : 0, idx = [start];
+    for (let j = start + 1; j < seg.length && idx.length < SNAP_MAX; j++) if (dist(seg[idx.at(-1)], seg[j]) >= SNAP_STEP || (final && j === seg.length - 1)) idx.push(j);
+    if (final && idx.length < SNAP_MAX && idx.at(-1) !== seg.length - 1 && seg.length - 1 > start) idx.push(seg.length - 1);
+    if (idx.length < 2 || (!final && idx.length < 5)) break;
+    const end = idx.at(-1) + 1, part = idx.map(j => seg[j]);
+    const g = await osrmMatch(d.kind, part, d.mode === 'man');
+    if (d.snap[i] !== st || !snapValid(seg, st)) return;   // tracé modifié pendant la requête
+    let add = g || seg.slice(start, end).map(p => [p[0], p[1]]);
+    if (st.coords.length && add.length && dist(st.coords.at(-1), add[0]) < 15) add = add.slice(1);
+    st.coords.push(...add); st.done = end; st.lt = seg[end-1][2]; st.lx = seg[end-1][0];
+  }
+}
+async function snapDraft(d, final) { for (let i = 0; i < d.segs.length; i++) if (d.segs[i].length >= 2) await snapSeg(d, i, final); }
+function snapComplete(d) { return d.segs.every((s, i) => s.length < 2 || (snapValid(s, d.snap?.[i]) && d.snap[i].done === s.length)); }
+// Géométrie à afficher / envoyer : partie calée + fin du tracé pas encore calée
+function geomSegs(d) {
+  return d.segs.map((s, i) => {
+    const st = d.noSnap ? null : d.snap?.[i];
+    if (!snapValid(s, st) || !st.done) return s.map(p => [p[0], p[1]]);
+    return st.coords.concat(s.slice(st.done).map(p => [p[0], p[1]]));
+  }).filter(s => s.length);
+}
+function snapSoon(now) {
+  const d = S.draft; if (!d || d.kind === 'mobilier' || d.noSnap || !navigator.onLine) return;
+  clearTimeout(snapT);
+  snapT = setTimeout(runSnap, now ? 600 : Math.max(0, 15000 - (Date.now() - snapLast)));
+}
+async function runSnap() {
+  if (snapBusy) { snapAgain = true; return; }
+  const d = S.draft; if (!d || d.noSnap) return;
+  snapBusy = true; snapLast = Date.now();
+  try { await snapDraft(d, d.mode === 'man' || d.state !== 'rec'); snapErr = false; }
+  catch { snapErr = true; }
+  finally { snapBusy = false; }
+  if (S.draft === d) { draw(); saveDraft(); }
+  if (snapAgain) { snapAgain = false; snapSoon(true); }
+}
+function updSnapPill() {
+  const d = S.draft, b = $('pSnap'); if (!d || !b) return;
+  b.className = 'pill ' + (d.noSnap ? 'mid' : snapErr || !navigator.onLine ? 'mid' : 'ok') + (d.kind === 'mobilier' ? ' hide' : '');
+  b.textContent = d.noSnap ? '🛣 Calage désactivé' : !navigator.onLine ? '🛣 Calage au retour du réseau' : snapErr ? '🛣 Calage en attente' : '🛣 Calé sur la route';
+}
+$('pSnap').onclick = () => {
+  const d = S.draft; if (!d) return;
+  d.noSnap = !d.noSnap; toast(d.noSnap ? 'Calage désactivé : le trait suit exactement le GPS / vos points.' : 'Calage activé : le trait est placé au centre de la route la plus proche.', 4500);
+  draw(); saveDraft(); snapSoon(true);
+};
+window.addEventListener('online', () => snapSoon(true));
 
 /* ================= Photos ================= */
 async function compress(file) {
@@ -689,7 +788,10 @@ async function finishTrace() {
     if (!d.segs.some(s => s.length >= 2)) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
     if (!await confirmBox('Terminer le tracé ?', 'Le circuit sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
   }
-  d.segs = d.segs.filter(s => s.length >= 2); d.state = 'done'; d.status = 'a_completer';
+  const keep = d.segs.map((s, i) => s.length >= 2 ? i : -1).filter(i => i >= 0);
+  d.snap = keep.map(i => (d.snap || [])[i] || null); d.segs = keep.map(i => d.segs[i]);
+  d.state = 'done'; d.status = 'a_completer';
+  if (!d.noSnap && navigator.onLine) { toast('Calage du tracé sur la voirie…'); try { await snapDraft(d, true); } catch {} }
   if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; }
   await DB.set('queue', d.id, d); await DB.del('kv', 'draft');
   S.draft = null; clearInterval(S.timer); keepAwake(false);
@@ -800,6 +902,7 @@ async function sync() {
           const blob = await DB.get('photos', id);
           if (blob) { item.uploaded[id] = await uploadPhoto(blob, item.id); await DB.set('queue', item.id, item); }
         }
+        if (!item.noSnap && !snapComplete(item)) { try { await snapDraft(item, true); await DB.set('queue', item.id, item); } catch {} }
         const pts = item.segs.flat(), accs = item.accs.filter(Number.isFinite);
         const f = item.form;
         const attrs = {
@@ -807,9 +910,10 @@ async function sync() {
           jours:f.jours || [], shift:f.shift || null, collecte_le:new Date(item.created).toISOString(),
           reperes:item.pois.map(p => ({type:p.type, nom:p.label || null, lon:p.lon, lat:p.lat, observation:p.note || null, photos:p.photos.map(id => item.uploaded[id]).filter(Boolean), heure:new Date(p.t).toISOString()})),
           trace:{mode:item.mode === 'man' ? 'manuel' : 'gps', nb_points:pts.length, duree_s:Math.round(item.elapsed), precision_moy_m:accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null,
-                 debut:pts.length && pts[0][2] ? new Date(pts[0][2]).toISOString() : null, fin:pts.length && pts.at(-1)[2] ? new Date(pts.at(-1)[2]).toISOString() : null},
+                 debut:pts.length && pts[0][2] ? new Date(pts[0][2]).toISOString() : null, fin:pts.length && pts.at(-1)[2] ? new Date(pts.at(-1)[2]).toISOString() : null,
+                 calage:item.noSnap ? 'desactive' : snapComplete(item) ? 'voirie_osm' : 'aucun'},
         };
-        const geo = {type:'MultiLineString', coordinates:item.segs.map(s => s.map(p => [p[0], p[1]]))};
+        const geo = {type:'MultiLineString', coordinates:geomSegs(item)};
         const r = await rpc('web_submit_route', {p_token:S.session.token, p_kind:item.kind, p_name:item.form.name, p_commune:item.form.commune, p_geojson:geo, p_attributes:attrs, p_client_uuid:item.id, p_project_id:item.form.project_id});
         await DB.del('queue', item.id);
         for (const p of item.pois) for (const id of p.photos) await DB.del('photos', id);
