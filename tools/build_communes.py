@@ -48,11 +48,11 @@ def load(src):
     return out
 
 
-PREFIXES = re.compile(r"^(Commune d'arrondissement|Commune|Département|Région|Arrondissement)\s+(de la |de l'|du |des |de |d')?", re.I)
+PREFIXES = re.compile(r"^(Communauté rurale|Commune d'arrondissement|Commune|Département|Région|Arrondissement)\s+(de la |de l'|du |des |de |d')?", re.I)
 
 
 def clean(n):
-    n = PREFIXES.sub('', n.strip()).strip()
+    n = re.sub(r'\s+-\s+', '-', PREFIXES.sub('', n.strip()).strip())
     return n[:1].upper() + n[1:]
 
 
