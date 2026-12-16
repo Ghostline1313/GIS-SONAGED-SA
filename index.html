@@ -277,6 +277,10 @@ const SB_URL = 'https://ffbrcfsulzdhjibhycqe.supabase.co';
 const SB_KEY = 'sb_publishable_j_s2VTvRaROD2kG2D6ZkcA_ql__FOiu';
 const GPS_MAX_ACC = 30;     // m : points GPS moins précis ignorés
 const GPS_MIN_STEP = 5;     // m : distance mini entre 2 points
+const GPS_START_ACC = 15;   // m : précision attendue pour le 1er point d'un tronçon
+const GPS_WARM_MAX = 45000; // ms : au-delà, on accepte jusqu'à GPS_MAX_ACC
+const GPS_VMAX = {collecte:25, balayage:5};   // m/s : vitesse au-delà de laquelle un point est un saut
+const GPS_Q = {collecte:6, balayage:2.5};     // m/s : bruit de déplacement du filtre de Kalman
 const JOURS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
 /* ================= Utilitaires ================= */
@@ -586,11 +590,12 @@ function updCtl() {
 $('bStart').onclick = () => {
   const d = S.draft; if (d.state === 'pause' && d.segs.at(-1).length) d.segs.push([]);
   d.state = 'rec'; d.runStart = Date.now(); followMe = true; updCtl(); keepAwake(true);
-  // Point de départ = position actuelle si elle est assez précise et récente
+  gpsReset();
+  // Point de départ = position actuelle si elle est précise et récente ; sinon on attend un bon signal
   const f = S.lastFix;
-  if (f && f[3] <= GPS_MAX_ACC && Date.now() - f[2] < 15000 && !d.segs.at(-1).length) { d.segs.at(-1).push(f); d.accs.push(f[3]); (d.raw = d.raw || []).push(f); }
+  if (f && f[3] <= GPS_START_ACC && Date.now() - f[2] < 10000 && !d.segs.at(-1).length) { gpsAccept(d, f); (d.raw = d.raw || []).push(f); }
   draw(); saveDraft();
-  if (!S.lastFix) toast('En attente du signal GPS… Restez à l\'extérieur, à découvert.');
+  if (!d.segs.at(-1).length) toast('Stabilisation du GPS… Le tracé commence dès que la position est précise (± ' + GPS_START_ACC + ' m). Restez à découvert.', 5000);
 };
 function pauseRec() { const d = S.draft; if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; } d.state = 'pause'; updCtl(); saveDraft(); keepAwake(false); }
 $('bPause').onclick = pauseRec;
@@ -606,6 +611,30 @@ function startGps() {
     $('pAcc').textContent = err.code === 1 ? 'GPS refusé : autorisez la localisation' : 'GPS : pas de signal';
   }, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
 }
+/* ---- Qualité GPS : départ stabilisé, rejet des sauts, lissage (filtre de Kalman) ---- */
+let kf = null, gpsRej = 0, gpsWarm = 0;
+function gpsReset() { kf = null; gpsRej = 0; gpsWarm = Date.now(); }
+// Ajoute un point au tronçon en cours, lissé par le filtre (pondéré par la précision)
+function gpsAccept(d, pt) {
+  const acc = Math.max(3, pt[3] || 10), t = pt[2];
+  if (!kf) kf = {lon:pt[0], lat:pt[1], v:acc * acc, t};
+  else {
+    const dt = Math.max(0, (t - kf.t) / 1000), q = GPS_Q[d.kind] || 4;
+    kf.v += dt * q * q; kf.t = t;
+    const k = kf.v / (kf.v + acc * acc);
+    kf.lon += k * (pt[0] - kf.lon); kf.lat += k * (pt[1] - kf.lat); kf.v *= (1 - k);
+  }
+  const fp = [+kf.lon.toFixed(7), +kf.lat.toFixed(7), t, pt[3]];
+  const seg = d.segs.at(-1), last = seg.at(-1);
+  if (!last || dist(last, fp) >= Math.max(GPS_MIN_STEP, acc / 3)) { seg.push(fp); d.accs.push(pt[3]); }
+}
+// Point invraisemblable : déplacement impossible depuis la dernière position retenue
+function gpsJump(d, pt) {
+  if (!kf) return false;
+  const dt = Math.max(1, (pt[2] - kf.t) / 1000);
+  const ecart = dist([kf.lon, kf.lat], pt) - (pt[3] || 10) - Math.sqrt(kf.v);
+  return ecart / dt > (GPS_VMAX[d.kind] || 15);
+}
 function stopGps() { if (S.watch != null) navigator.geolocation.clearWatch(S.watch); S.watch = null; keepAwake(false); }
 function onFix(pos) {
   const c = pos.coords, pt = [+c.longitude.toFixed(7), +c.latitude.toFixed(7), pos.timestamp, Math.round(c.accuracy)];
@@ -620,16 +649,21 @@ function onFix(pos) {
   }
   const d = S.draft;
   const recording = d && d.mode === 'gps' && d.state === 'rec';
-  const weak = recording && c.accuracy > GPS_MAX_ACC;
-  show($('pWeak'), weak);
-  if (weak) $('pWeak').textContent = `Signal GPS trop faible (± ${Math.round(c.accuracy)} m) : ces positions ne sont pas retenues dans le circuit (seuil ${GPS_MAX_ACC} m). Sortez à découvert, ou utilisez « Tracé à la main ».`;
+  // Début de tronçon : on attend une position précise (± GPS_START_ACC m), au plus GPS_WARM_MAX
+  const warming = recording && !d.segs.at(-1).length && c.accuracy > GPS_START_ACC && Date.now() - gpsWarm < GPS_WARM_MAX;
+  const weak = recording && !warming && c.accuracy > GPS_MAX_ACC;
+  $('pWeak').className = 'pill ' + (warming ? 'mid' : 'bad');
+  show($('pWeak'), weak || warming);
+  if (warming) $('pWeak').textContent = `Stabilisation du GPS (± ${Math.round(c.accuracy)} m) : le tracé commencera dès que la position sera précise. Restez à découvert.`;
+  else if (weak) $('pWeak').textContent = `Signal GPS trop faible (± ${Math.round(c.accuracy)} m) : ces positions ne sont pas retenues dans le circuit (seuil ${GPS_MAX_ACC} m). Sortez à découvert, ou utilisez « Tracé à la main ».`;
   if (recording) {
     d.raw = d.raw || [];
     const lr = d.raw.at(-1);
     if (!lr || dist(lr, pt) >= 2) { d.raw.push(pt); if (d.raw.length > 20000) d.raw.shift(); }
-    if (!weak) {
-      const seg = d.segs.at(-1), last = seg.at(-1);
-      if (!last || dist(last, pt) >= Math.max(GPS_MIN_STEP, c.accuracy / 3)) { seg.push(pt); d.accs.push(Math.round(c.accuracy)); }
+    if (!d.segs.at(-1).length) kf = null;   // nouveau tronçon (reprise après pause…)
+    if (!weak && !warming) {
+      if (gpsJump(d, pt) && gpsRej < 5) gpsRej++;          // saut ignoré
+      else { if (gpsRej >= 5) kf = null; gpsRej = 0; gpsAccept(d, pt); }   // 5 sauts de suite : la position a vraiment changé
     }
     draw(); saveDraft(); snapSoon();
   }
