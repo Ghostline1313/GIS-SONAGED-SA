@@ -1,5 +1,5 @@
 // Service worker : garde l'application et les fonds de carte déjà vus disponibles hors connexion.
-const APP = 'collecte-app-v22';
+const APP = 'collecte-app-v23';
 const TILES = 'collecte-tiles-v1';
 const MAX_TILES = 3000;
 const SHELL = [
