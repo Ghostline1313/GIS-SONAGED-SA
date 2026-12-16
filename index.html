@@ -100,7 +100,7 @@ h2{font-size:20px;margin:0 0 6px}
   <div class="top"><div><b>SN Collecte</b><small id="hDeleg"></small></div><div class="sp"></div><span class="net" id="net1">En ligne</span></div>
   <div class="wrap">
     <div class="card who"><div><b id="hName"></b><div class="mut" id="hRole"></div><button type="button" class="link" id="bPw" style="margin:4px 0 0;padding:0;min-height:32px;text-align:left">Changer mon mot de passe</button></div><button class="btn sec" id="bLogout">Déconnexion</button></div>
-    <div class="card draft hide" id="draftCard"><b>Un circuit est en cours d'enregistrement</b><p class="mut" id="draftInfo"></p><button class="btn warn" id="bResume">Reprendre le circuit</button></div>
+    <div class="card draft hide" id="draftCard"><b id="draftTitle">Activités en cours</b><div id="draftList"></div></div>
     <div class="kinds">
       <button class="kind col" data-kind="collecte"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1 15V7h12v8M13 10h5l4 4v1h-9"/><circle cx="6" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg><b>Circuit de collecte</b><span>Tournée camion / ramassage</span></button>
       <button class="kind bal" data-kind="balayage"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M19 3 9 13M7 13l4 4-3 4H3l1-5z"/></svg><b>Circuit de balayage</b><span>Rue, axe, place</span></button>
@@ -137,7 +137,7 @@ h2{font-size:20px;margin:0 0 6px}
   <div class="top"><button class="btn sec" id="bBack" style="min-height:40px;padding:0 12px" aria-label="Retour à l'accueil">←</button><div><b id="rTitle">Nouveau circuit</b><small id="rSub"></small></div><div class="sp"></div><span class="net" id="net2">En ligne</span></div>
   <div class="mapbox">
     <div id="map"></div>
-    <div class="hud"><span class="pill" id="pAcc">GPS : recherche…</span><span class="pill hide" id="pState"></span><button type="button" class="pill ok hide" id="pSnap" title="Caler le tracé sur la route OSM la plus proche" aria-label="Activer ou désactiver le calage sur la route">🛣 Calé sur la route</button><span class="pill bad hide" id="pWeak" style="flex-basis:100%;border-radius:12px;font-weight:600"></span></div>
+    <div class="hud"><span class="pill" id="pAcc">GPS : recherche…</span><span class="pill hide" id="pState"></span><button type="button" class="pill ok hide" id="pSnap" title="Caler le tracé sur la route OSM la plus proche" aria-label="Activer ou désactiver le calage sur la route">🛣 Calé sur la route</button><span class="pill bad hide" id="pBg" style="font-size:12px"></span><span class="pill bad hide" id="pWeak" style="flex-basis:100%;border-radius:12px;font-weight:600"></span></div>
     <div class="fab" style="bottom:12px"><button id="bLayer" title="Plan / Satellite" aria-label="Changer de fond de carte">Sat</button><button id="bCenter" title="Me centrer" aria-label="Centrer sur ma position">◎</button></div>
   </div>
   <div class="panel">
@@ -183,6 +183,7 @@ h2{font-size:20px;margin:0 0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips label{margin:0;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:99px;padding:6px 10px;font-weight:600;color:var(--ink)}
 .chips input{width:auto;min-height:0}
+.dl{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.dl:first-child{border-top:0}.dl>div{flex:1}.dl p{margin:2px 0 0}.dl .btn{min-height:42px;flex:none}
 </style>
 <div class="sheet hide" id="poiSheet"><div>
   <h2>Ajouter un repère</h2>
@@ -422,14 +423,21 @@ $('bLogout').onclick = async () => {
 function showScreen(n) { for (const s of ['login','home','rec']) show($(s), s === n); }
 function isAdmin() { return /^ADMIN/.test(S.session?.role || ''); }
 async function goHome() {
-  stopGps(); showScreen('home');
+  showScreen('home');
   const u = S.session;
   $('hName').textContent = [u.prenom, u.nom].filter(Boolean).join(' ') || u.username;
   $('hRole').textContent = `${u.role} · ${u.username}`;
   $('hDeleg').textContent = u.project_name || 'National';
-  const d = await DB.get('kv', 'draft');
-  show($('draftCard'), !!d);
-  if (d) $('draftInfo').textContent = `${KIND(d.kind)} · ${d.kind === 'mobilier' ? (d.point ? 'position relevée' : 'position à relever') : fmtLen(lineLen(d)) + ' · ' + d.pois.length + ' repère(s)'} · commencé ${fmtDate(d.created)}`;
+  await migrateDraft();
+  const ds = await allDrafts();
+  show($('draftCard'), ds.length > 0);
+  $('draftTitle').textContent = ds.length > 1 ? `${ds.length} activités en cours` : 'Une activité est en cours';
+  $('draftList').innerHTML = ds.map(d => {
+    const live = d.mode === 'gps' && d.state === 'rec';
+    const info = d.kind === 'mobilier' ? (d.point ? 'position relevée' : 'position à relever') : fmtLen(lineLen(d)) + ' · ' + d.pois.length + ' repère(s)';
+    return `<div class="dl"><div><b>${KIND(d.kind)}</b>${live ? ' <span class="pill bad" style="font-size:12px;padding:2px 8px;white-space:nowrap">● en enregistrement</span>' : d.state === 'pause' ? ' <span class="pill mid" style="font-size:12px;padding:2px 8px;white-space:nowrap">en pause</span>' : ''}<p class="mut">${info} · commencé ${fmtDate(d.created)}</p></div><button class="btn warn" data-resume="${d.kind}">Ouvrir</button></div>`;
+  }).join('');
+  if (!recDrafts().length) stopGps();
   refreshQueue(); loadMine();
 }
 const stOf = x => x.status || (x.form?.name ? 'a_envoyer' : 'a_completer');
@@ -499,17 +507,42 @@ $('vClose').onclick = () => show($('viewSheet'), false);
 function newDraft(kind) {
   return {id:uuid(), kind, created:Date.now(), mode:'gps', state:'idle', segs:[[]], raw:[], pois:[], photos:[], point:null, elapsed:0, runStart:null, accs:[], form:{}};
 }
-let saveT;
-function saveDraft() { clearTimeout(saveT); saveT = setTimeout(() => S.draft && DB.set('kv', 'draft', S.draft), 400); }
+/* Une activité en cours par type (collecte, balayage, mobilier) : on passe de l'une à l'autre
+   sans rien effacer, et un circuit lancé continue d'enregistrer pendant qu'on est sur un autre écran. */
+S.drafts = {};
+const KINDS = ['collecte', 'balayage', 'mobilier'];
+const dkey = k => 'draft:' + k;
+async function migrateDraft() {   // ancienne version : un seul brouillon sous la clé « draft »
+  const old = await DB.get('kv', 'draft'); if (!old) return;
+  if (!await DB.get('kv', dkey(old.kind))) await DB.set('kv', dkey(old.kind), old);
+  await DB.del('kv', 'draft');
+}
+async function getDraft(k) {
+  if (S.drafts[k]) return S.drafts[k];
+  const d = await DB.get('kv', dkey(k)); if (!d) return null;
+  // Relu depuis le téléphone (appli fermée entre-temps) : l'enregistrement n'a pas continué
+  if (d.state === 'rec') { d.state = 'pause'; if (d.runStart) { d.elapsed += (Date.now() - d.runStart) / 1000; d.runStart = null; } }
+  return S.drafts[k] = d;
+}
+async function allDrafts() { const out = []; for (const k of KINDS) { const d = await getDraft(k); if (d) out.push(d); } return out; }
+const recDrafts = () => Object.values(S.drafts).filter(d => d && d.kind !== 'mobilier' && d.mode === 'gps' && d.state === 'rec');
+async function dropDraft(k) { delete S.drafts[k]; await DB.del('kv', dkey(k)); }
+const saveT = {};
+function saveDraft(d = S.draft) { if (!d) return; clearTimeout(saveT[d.kind]); saveT[d.kind] = setTimeout(() => { if (S.drafts[d.kind] === d) DB.set('kv', dkey(d.kind), d); }, 400); }
 function lineLen(d) { let m = 0; for (const s of geomSegs(d)) for (let i = 1; i < s.length; i++) m += dist(s[i-1], s[i]); return m; }
 function nPts(d) { return d.segs.reduce((a, s) => a + s.length, 0); }
 function elapsed(d) { return d.elapsed + (d.runStart ? (Date.now() - d.runStart) / 1000 : 0); }
 
 document.querySelectorAll('.kind').forEach(b => b.onclick = async () => {
-  if (await DB.get('kv', 'draft') && !await confirmBox('Remplacer le circuit en cours ?', 'Un circuit non terminé existe. Le commencer à nouveau effacera son tracé.')) return;
-  S.draft = newDraft(b.dataset.kind); await DB.set('kv', 'draft', S.draft); openRec();
+  // Activité de ce type déjà en cours : on la rouvre (rien n'est effacé) ; sinon on en commence une
+  const k = b.dataset.kind; let d = await getDraft(k);
+  if (!d) { d = S.drafts[k] = newDraft(k); await DB.set('kv', dkey(k), d); }
+  S.draft = d; openRec();
 });
-$('bResume').onclick = async () => { S.draft = await DB.get('kv', 'draft'); if (S.draft) { S.draft.state = S.draft.state === 'rec' ? 'pause' : S.draft.state; if (S.draft.runStart) { S.draft.elapsed += (Date.now() - S.draft.runStart)/1000; S.draft.runStart = null; } openRec(); } };
+$('draftList').addEventListener('click', async e => {
+  const k = e.target.closest('[data-resume]')?.dataset.resume; if (!k) return;
+  S.draft = await getDraft(k); if (S.draft) openRec();
+});
 
 /* ================= Carte ================= */
 let map, lyrPlan, lyrSat, lineL, poiL, meL, accL, satOn = false, followMe = true;
@@ -565,7 +598,7 @@ function openRec() {
   $('rSub').textContent = S.session.project_name || 'National';
   if (mob) { show($('ctlGps'), false); show($('ctlMan'), false); $('manHint').hidden = true; show($('pState'), false); draw(); startGps(); }
   else { setMode(d.mode, true); draw(); updCtl(); startGps(); snapSoon(true); }
-  show($('pSnap'), !mob);
+  show($('pSnap'), !mob); updBg();
   if (mob && d.point) map.setView([d.point[1], d.point[0]], 18);
   const all = d.segs.flat(); if (all.length) map.fitBounds(L.latLngBounds(all.map(p => [p[1], p[0]])).pad(.2));
   clearInterval(S.timer); S.timer = setInterval(() => { if (S.draft) $('sTime').textContent = fmtDur(elapsed(S.draft)); }, 1000);
@@ -592,22 +625,28 @@ function updCtl() {
 $('bStart').onclick = () => {
   const d = S.draft; if (d.state === 'pause' && d.segs.at(-1).length) d.segs.push([]);
   d.state = 'rec'; d.runStart = Date.now(); followMe = true; updCtl(); keepAwake(true);
-  gpsReset();
+  gpsReset(d);
   // Point de départ = position actuelle si elle est précise et récente ; sinon on attend un bon signal
   const f = S.lastFix;
   if (f && f[3] <= GPS_START_ACC && Date.now() - f[2] < 10000 && !d.segs.at(-1).length) { gpsAccept(d, f); (d.raw = d.raw || []).push(f); }
   draw(); saveDraft();
   if (!d.segs.at(-1).length) toast('Stabilisation du GPS… Le tracé commence dès que la position est précise (± ' + GPS_START_ACC + ' m). Restez à découvert.', 5000);
 };
-function pauseRec() { const d = S.draft; if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; } d.state = 'pause'; updCtl(); saveDraft(); keepAwake(false); }
+function pauseRec() { const d = S.draft; if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; } d.state = 'pause'; updCtl(); saveDraft(); keepAwake(recDrafts().length > 0); }
 $('bPause').onclick = pauseRec;
 $('bUndo').onclick = () => { const s = S.draft.segs.at(-1); if (s.length) s.pop(); else if (S.draft.segs.length > 1) { S.draft.segs.pop(); (S.draft.snap || []).length = S.draft.segs.length; } draw(); saveDraft(); snapSoon(true); };
 $('bNewSeg').onclick = () => { if (S.draft.segs.at(-1).length) { S.draft.segs.push([]); toast('Nouveau tronçon : touchez la carte pour le tracer.'); } };
 $('bBack').onclick = async () => {
-  if (S.draft?.state === 'rec') pauseRec(); clearInterval(S.timer);
+  clearInterval(S.timer);
+  const d = S.draft;
+  if (d) { clearTimeout(saveT[d.kind]); await DB.set('kv', dkey(d.kind), d); }
   // Mobilier vide (aucune position ni photo) : pas de relevé « en cours » à reprendre
-  if (S.draft?.kind === 'mobilier' && !S.draft.point && !(S.draft.photos || []).length) { await DB.del('kv', 'draft'); S.draft = null; }
-  S.mobCount = 0; S.mobDone = []; goHome();
+  if (d?.kind === 'mobilier' && !d.point && !(d.photos || []).length) await dropDraft('mobilier');
+  // Circuit ouvert mais jamais démarré (aucun point, aucun repère) : idem
+  if (d && d.kind !== 'mobilier' && d.state === 'idle' && !d.segs.some(x => x.length) && !d.pois.length) await dropDraft(d.kind);
+  // Un circuit en enregistrement continue en arrière-plan (GPS actif) jusqu'à « Pause » ou « Terminer »
+  if (d?.state === 'rec' && d.mode === 'gps') toast(`${KIND(d.kind)} : l'enregistrement continue. Rouvrez-le depuis l'accueil pour le mettre en pause ou le terminer.`, 5000);
+  S.draft = null; S.mobCount = 0; S.mobDone = []; goHome();
 };
 
 function startGps() {
@@ -619,12 +658,14 @@ function startGps() {
   }, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
 }
 /* ---- Qualité GPS : départ stabilisé, rejet des sauts, lissage (filtre de Kalman) ---- */
-let kf = null, gpsRej = 0, gpsWarm = 0;
-function gpsReset() { kf = null; gpsRej = 0; gpsWarm = Date.now(); }
+S.gps = {};   // état du filtre par activité (plusieurs circuits peuvent enregistrer en même temps)
+const gpsState = d => S.gps[d.id] || (S.gps[d.id] = {kf:null, rej:0, warm:Date.now()});
+function gpsReset(d) { S.gps[d.id] = {kf:null, rej:0, warm:Date.now()}; }
 // Ajoute un point au tronçon en cours, lissé par le filtre (pondéré par la précision)
 function gpsAccept(d, pt) {
-  const acc = Math.max(3, pt[3] || 10), t = pt[2];
-  if (!kf) kf = {lon:pt[0], lat:pt[1], v:acc * acc, t};
+  const g = gpsState(d), acc = Math.max(3, pt[3] || 10), t = pt[2];
+  let kf = g.kf;
+  if (!kf) kf = g.kf = {lon:pt[0], lat:pt[1], v:acc * acc, t};
   else {
     const dt = Math.max(0, (t - kf.t) / 1000), q = GPS_Q[d.kind] || 4;
     kf.v += dt * q * q; kf.t = t;
@@ -637,16 +678,16 @@ function gpsAccept(d, pt) {
 }
 // Point invraisemblable : déplacement impossible depuis la dernière position retenue
 function gpsJump(d, pt) {
-  if (!kf) return false;
+  const kf = gpsState(d).kf; if (!kf) return false;
   const dt = Math.max(1, (pt[2] - kf.t) / 1000);
   const ecart = dist([kf.lon, kf.lat], pt) - (pt[3] || 10) - Math.sqrt(kf.v);
   return ecart / dt > (GPS_VMAX[d.kind] || 15);
 }
-function stopGps() { if (S.watch != null) navigator.geolocation.clearWatch(S.watch); S.watch = null; keepAwake(false); }
+function stopGps() { if (recDrafts().length) return; if (S.watch != null) navigator.geolocation.clearWatch(S.watch); S.watch = null; keepAwake(false); }
 function onFix(pos) {
   const c = pos.coords, pt = [+c.longitude.toFixed(7), +c.latitude.toFixed(7), pos.timestamp, Math.round(c.accuracy)];
   S.lastFix = pt;
-  if (S.draft && S.draft.kind !== 'mobilier' && !S.draft.noSnap) prefetchRoads(pt);
+  if ((S.draft && S.draft.kind !== 'mobilier' && !S.draft.noSnap) || recDrafts().length) prefetchRoads(pt);
   const a = $('pAcc'); a.textContent = `GPS ± ${Math.round(c.accuracy)} m`;
   a.className = 'pill ' + (c.accuracy <= 12 ? 'ok' : c.accuracy <= GPS_MAX_ACC ? 'mid' : 'bad');
   if (map) {
@@ -654,26 +695,36 @@ function onFix(pos) {
     if (!meL) { accL = L.circle(ll, {radius:c.accuracy, weight:1, color:'#1565c0', fillOpacity:.1}).addTo(map); meL = L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#1565c0', fillOpacity:1}).addTo(map); map.setView(ll, 17); }
     else { meL.setLatLng(ll); accL.setLatLng(ll).setRadius(c.accuracy); if (followMe) map.panTo(ll, {animate:true}); }
   }
-  const d = S.draft;
-  const recording = d && d.mode === 'gps' && d.state === 'rec';
-  // Début de tronçon : on attend une position précise (± GPS_START_ACC m), au plus GPS_WARM_MAX
-  const warming = recording && !d.segs.at(-1).length && c.accuracy > GPS_START_ACC && Date.now() - gpsWarm < GPS_WARM_MAX;
-  const weak = recording && !warming && c.accuracy > GPS_MAX_ACC;
-  $('pWeak').className = 'pill ' + (warming ? 'mid' : 'bad');
-  show($('pWeak'), weak || warming);
-  if (warming) $('pWeak').textContent = `Stabilisation du GPS (± ${Math.round(c.accuracy)} m) : le tracé commencera dès que la position sera précise. Restez à découvert.`;
-  else if (weak) $('pWeak').textContent = `Signal GPS trop faible (± ${Math.round(c.accuracy)} m) : ces positions ne sont pas retenues dans le circuit (seuil ${GPS_MAX_ACC} m). Sortez à découvert, ou utilisez « Tracé à la main ».`;
-  if (recording) {
+  const vis = S.draft;   // activité affichée à l'écran
+  let vWarm = false, vWeak = false;
+  for (const d of recDrafts()) {   // toutes les activités qui enregistrent, affichées ou non
+    const g = gpsState(d);
+    // Début de tronçon : on attend une position précise (± GPS_START_ACC m), au plus GPS_WARM_MAX
+    const warming = !d.segs.at(-1).length && c.accuracy > GPS_START_ACC && Date.now() - g.warm < GPS_WARM_MAX;
+    const weak = !warming && c.accuracy > GPS_MAX_ACC;
+    if (d === vis) { vWarm = warming; vWeak = weak; }
     d.raw = d.raw || [];
     const lr = d.raw.at(-1);
     if (!lr || dist(lr, pt) >= 2) { d.raw.push(pt); if (d.raw.length > 20000) d.raw.shift(); }
-    if (!d.segs.at(-1).length) kf = null;   // nouveau tronçon (reprise après pause…)
+    if (!d.segs.at(-1).length) g.kf = null;   // nouveau tronçon (reprise après pause…)
     if (!weak && !warming) {
-      if (gpsJump(d, pt) && gpsRej < 5) gpsRej++;          // saut ignoré
-      else { if (gpsRej >= 5) kf = null; gpsRej = 0; gpsAccept(d, pt); }   // 5 sauts de suite : la position a vraiment changé
+      if (gpsJump(d, pt) && g.rej < 5) g.rej++;          // saut ignoré
+      else { if (g.rej >= 5) g.kf = null; g.rej = 0; gpsAccept(d, pt); }   // 5 sauts de suite : la position a vraiment changé
     }
-    draw(); saveDraft(); snapSoon();
+    saveDraft(d);
   }
+  $('pWeak').className = 'pill ' + (vWarm ? 'mid' : 'bad');
+  show($('pWeak'), vWeak || vWarm);
+  if (vWarm) $('pWeak').textContent = `Stabilisation du GPS (± ${Math.round(c.accuracy)} m) : le tracé commencera dès que la position sera précise. Restez à découvert.`;
+  else if (vWeak) $('pWeak').textContent = `Signal GPS trop faible (± ${Math.round(c.accuracy)} m) : ces positions ne sont pas retenues dans le circuit (seuil ${GPS_MAX_ACC} m). Sortez à découvert, ou utilisez « Tracé à la main ».`;
+  if (vis && vis.mode === 'gps' && vis.state === 'rec') { draw(); snapSoon(); }
+  updBg();
+}
+// Sur un autre écran : rappel des circuits qui enregistrent en arrière-plan
+function updBg() {
+  const others = recDrafts().filter(d => d !== S.draft), b = $('pBg'); if (!b) return;
+  show(b, others.length > 0 && !$('rec').classList.contains('hide'));
+  b.textContent = '● ' + others.map(d => KIND(d.kind) + ' ' + fmtLen(lineLen(d))).join(' · ') + ' en cours';
 }
 async function keepAwake(on) {
   try {
@@ -681,7 +732,7 @@ async function keepAwake(on) {
     if (!on && S.wake) { await S.wake.release(); S.wake = null; }
   } catch {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.draft?.state === 'rec') keepAwake(true); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && recDrafts().length) keepAwake(true); });
 
 /* ================= Calage du tracé sur la voirie OSM =================
    Les rues OpenStreetMap de la zone sont téléchargées par carreaux d'environ 2 km (préparés
@@ -1012,7 +1063,7 @@ async function finishTrace() {
     d.state = 'done'; d.status = 'a_completer';
     await DB.set('queue', d.id, d);
     S.mobCount = (S.mobCount || 0) + 1; (S.mobDone = S.mobDone || []).push(d.point);
-    S.draft = newDraft('mobilier'); await DB.set('kv', 'draft', S.draft);
+    S.draft = S.drafts.mobilier = newDraft('mobilier'); await DB.set('kv', dkey('mobilier'), S.draft);
     draw(); toast(`Point ajouté (${S.mobCount} depuis l'ouverture de l'écran). Placez le suivant, ou revenez à l'accueil.`, 4500);
     return;
   } else {
@@ -1024,8 +1075,8 @@ async function finishTrace() {
   d.state = 'done'; d.status = 'a_completer';
   if (!d.noSnap) { toast('Calage du tracé sur la voirie…'); try { await snapDraft(d, true); } catch {} }
   if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; }
-  await DB.set('queue', d.id, d); await DB.del('kv', 'draft');
-  S.draft = null; clearInterval(S.timer); keepAwake(false);
+  await DB.set('queue', d.id, d); clearTimeout(saveT[d.kind]); await dropDraft(d.kind); delete S.gps[d.id];
+  S.draft = null; clearInterval(S.timer); keepAwake(recDrafts().length > 0);
   await goHome(); toast('Relevé terminé. Appuyez sur « Enregistrer » pour remplir sa fiche.', 5000);
 }
 $('bEnd').onclick = $('bEnd2').onclick = $('bEnd3').onclick = finishTrace;
@@ -1179,6 +1230,7 @@ async function remoteVersion() {
 }
 function canReload() {
   if (!$('rec').classList.contains('hide')) return false;                       // écran d'enregistrement
+  if (recDrafts().length) return false;                                         // circuit qui enregistre en arrière-plan
   if (document.querySelector('.sheet:not(.hide)')) return false;                // formulaire ouvert
   if (syncing) return false;                                                    // envoi en cours
   const a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return false;
@@ -1186,7 +1238,7 @@ function canReload() {
 }
 async function applyUpdate() {
   if (!updPending || !canReload()) return;
-  if (S.draft) await DB.set('kv', 'draft', S.draft);
+  for (const d of Object.values(S.drafts)) if (d) await DB.set('kv', dkey(d.kind), d);
   toast('Nouvelle version de SN Collecte : mise à jour…', 2000);
   setTimeout(() => location.reload(), 800);
 }
