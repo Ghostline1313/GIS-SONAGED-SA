@@ -1,9 +1,10 @@
-name: Voirie OSM pour le calage (SN Collecte)
+name: Voirie et communes OSM (SN Collecte)
 
 # Télécharge l'extrait OpenStreetMap du Sénégal (Geofabrik), garde les rues et pistes
 # carrossables, les découpe en carreaux d'environ 2 km et les publie sur la branche
 # « roads-data ». L'appli SN Collecte télécharge les carreaux de la zone de travail,
 # les garde sur le téléphone (hors connexion) et y cale les tracés.
+# Produit aussi communes.json : communes par région et département (limites OSM).
 # Mise à jour automatique le 1er de chaque mois (nouvelles rues saisies dans OSM).
 
 on:
@@ -12,7 +13,7 @@ on:
     - cron: '17 3 1 * *'
   push:
     branches: [main]
-    paths: ['tools/build_roads.py', '.github/workflows/roads.yml']
+    paths: ['tools/build_roads.py', 'tools/build_communes.py', '.github/workflows/roads.yml']
 
 permissions:
   contents: write
@@ -28,13 +29,16 @@ jobs:
           python-version: '3.12'
 
       - name: Outils OSM
-        run: pip install osmium
+        run: pip install osmium shapely
 
       - name: Extrait OSM Sénégal
         run: curl -fsSL -o senegal.osm.pbf https://download.geofabrik.de/africa/senegal-and-gambia-latest.osm.pbf
 
       - name: Découpage de la voirie
         run: python tools/build_roads.py senegal.osm.pbf out
+
+      - name: Liste des communes par région et département
+        run: python tools/build_communes.py senegal.osm.pbf out
 
       - name: Publication sur la branche roads-data
         run: |
