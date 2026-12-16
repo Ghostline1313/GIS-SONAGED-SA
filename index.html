@@ -214,6 +214,7 @@ h2{font-size:20px;margin:0 0 6px}
   </table>
   <div class="err" id="fErr"></div>
   <div class="row" style="margin-top:16px"><button class="btn sec" id="fClose">Fermer</button><button class="btn" id="fSave">Enregistrer</button></div>
+  <button class="btn" id="fSaveDeploy" style="width:100%;margin-top:8px;background:var(--g2)">⬆ Enregistrer et déployer</button>
   <button class="btn sec" id="fDelete" style="width:100%;margin-top:10px;color:var(--r)">Supprimer ce circuit</button>
 </div></div>
 <style>
@@ -1108,7 +1109,7 @@ async function openForm(id) {
   const mob = d.kind === 'mobilier';
   $('fTitle').textContent = mob ? 'Fiche du mobilier urbain' : `Fiche du circuit de ${d.kind === 'collecte' ? 'collecte' : 'balayage'}`;
   show($('fLen').closest('.sum'), !mob);
-  show($('fDelete'), !mob);   // fiche du mobilier : pas de bouton « Supprimer ce circuit »
+  show($('fDelete'), !mob); show($('fSaveDeploy'), mob);   // fiche du mobilier : pas de bouton « Supprimer ce circuit »
   document.querySelectorAll('.ftab .cOnly').forEach(r => show(r, !mob)); document.querySelectorAll('.ftab .mOnly').forEach(r => show(r, mob));
   $('fLen').textContent = fmtLen(lineLen(d)); $('fDur').textContent = d.elapsed ? fmtDur(d.elapsed) : '—'; $('fPoi').textContent = d.pois.length;
   show($('fDelegRow'), isAdmin());
@@ -1141,17 +1142,23 @@ $('fClose').onclick = () => {
   show($('formSheet'), false);
   if (!$('rec').classList.contains('hide') && S.draft?.kind === 'mobilier') toast('Fiche non remplie : le mobilier est gardé dans « Mes circuits » (à compléter).', 4500);
 };
-$('fSave').onclick = async () => {
+// Contrôle et enregistre la fiche ; renvoie le relevé, ou null s'il manque des champs
+async function saveForm() {
   const f = readForm();
-  const d = await DB.get('queue', editId); if (!d) return;
+  const d = await DB.get('queue', editId); if (!d) return null;
   const mob = d.kind === 'mobilier';
   const req = [['region','la région'],['departement','le département'],['commune','la commune']].concat(mob ? [['mtype','le type de mobilier'],['etat','l\'état']] : [['name','le nom du circuit'],['frequence','la fréquence'],['shift','le shift']]);
   const miss = req.filter(([k]) => !f[k]).map(([, l]) => l);
   if (!mob && !(f.rotation >= 1)) miss.push('la rotation');
   if (!mob && !f.jours.length) miss.push('au moins un jour');
-  if (miss.length) { $('fErr').textContent = 'À remplir : ' + miss.join(', ') + '.'; return; }
+  if (miss.length) { $('fErr').textContent = 'À remplir : ' + miss.join(', ') + '.'; return null; }
   d.form = f; d.status = 'enregistre';
   await DB.set('queue', d.id, d); show($('formSheet'), false); await loadMine();
+  return d;
+}
+$('fSave').onclick = async () => {
+  const d = await saveForm(); if (!d) return;
+  const mob = d.kind === 'mobilier';
   if (mob && !$('rec').classList.contains('hide')) toast(`Mobilier enregistré (${S.mobCount || 1} depuis l'ouverture de l'écran). Placez le suivant, ou revenez à l'accueil pour le déployer.`, 5000);
   else toast('Fiche enregistrée. Appuyez sur « Déployer » pour l\'envoyer sur la plateforme.', 5000);
 };
@@ -1160,6 +1167,16 @@ $('fDelete').onclick = async () => {
   const d = await DB.get('queue', editId);
   if (d) { for (const id of [...(d.photos || []), ...d.pois.flatMap(p => p.photos)]) await DB.del('photos', id); await DB.del('queue', d.id); }
   show($('formSheet'), false); loadMine(); refreshQueue();
+};
+// Mobilier : enregistrer la fiche et l'envoyer tout de suite sur la plateforme
+$('fSaveDeploy').onclick = async () => {
+  const d = await saveForm(); if (!d) return;
+  d.status = 'a_envoyer'; await DB.set('queue', d.id, d);
+  await loadMine(); refreshQueue();
+  const n = S.mobCount || 1, onRec = !$('rec').classList.contains('hide');
+  toast(navigator.onLine ? `Mobilier enregistré et en cours d'envoi sur la plateforme${onRec ? ' (' + n + ' depuis l\'ouverture de l\'écran). Placez le suivant.' : '.'}`
+                         : 'Mobilier enregistré. Pas de réseau : il sera déployé automatiquement au retour de la connexion.', 5000);
+  if (navigator.onLine) sync();
 };
 async function deploy(id) {
   const d = await DB.get('queue', id); if (!d) return;
