@@ -602,6 +602,7 @@ function stopGps() { if (S.watch != null) navigator.geolocation.clearWatch(S.wat
 function onFix(pos) {
   const c = pos.coords, pt = [+c.longitude.toFixed(7), +c.latitude.toFixed(7), pos.timestamp, Math.round(c.accuracy)];
   S.lastFix = pt;
+  if (S.draft && S.draft.kind !== 'mobilier' && !S.draft.noSnap) prefetchRoads(pt);
   const a = $('pAcc'); a.textContent = `GPS ± ${Math.round(c.accuracy)} m`;
   a.className = 'pill ' + (c.accuracy <= 12 ? 'ok' : c.accuracy <= GPS_MAX_ACC ? 'mid' : 'bad');
   if (map) {
@@ -634,19 +635,191 @@ async function keepAwake(on) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.draft?.state === 'rec') keepAwake(true); });
 
 /* ================= Calage du tracé sur la voirie OSM =================
-   Le tracé (points GPS ou points touchés à la main) est « map-matché » sur le réseau
-   routier OpenStreetMap (service OSRM de openstreetmap.de) : le trait suit l'axe central de
-   la route la plus proche, même si l'agent marchait sur le bord, et suit les virages.
-   Les positions GPS d'origine restent sur le téléphone (pointillé bleu). Sans réseau, le
-   calage se fait plus tard (fin du tracé ou envoi). Bouton « Calé sur la route » = activer/désactiver. */
-const SNAP_URLS = {  // serveurs OSRM publics, essayés dans l'ordre
+   Les rues OpenStreetMap de la zone sont téléchargées par carreaux d'environ 2 km (préparés
+   chaque mois par GitHub, branche roads-data ; secours : serveurs Overpass),
+   gardées sur le téléphone (hors connexion ensuite), et le tracé est calé DANS le téléphone :
+   chaque point est rattaché à l'axe de la rue la plus probable (modèle de Markov caché,
+   comme les GPS de voiture) et le trait suit le réseau entre deux points (virages, carrefours).
+   Si les rues de la zone ne sont pas encore disponibles, le calage passe par un serveur OSRM
+   public (secours). Positions GPS d'origine conservées (pointillé bleu).
+   Bouton « Calé sur la route » = activer/désactiver. */
+const SNAP_URLS = {  // secours : serveurs OSRM publics
   collecte:['https://router.project-osrm.org/match/v1/driving/', 'https://routing.openstreetmap.de/routed-car/match/v1/driving/'],
   balayage:['https://routing.openstreetmap.de/routed-foot/match/v1/foot/', 'https://router.project-osrm.org/match/v1/driving/'],
 };
-const SNAP_MAX = 10;     // points par requête (limite des serveurs publics)
-const SNAP_STEP = 25;    // m : un point envoyé tous les 25 m, le service suit la route entre eux
+const ROADS_BASE = ['https://raw.githubusercontent.com/ghostline1313/GIS-SONAGED-SA/roads-data/roads/', 'https://cdn.jsdelivr.net/gh/ghostline1313/GIS-SONAGED-SA@roads-data/roads/'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const HWY = '^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track|pedestrian|road)(_link)?$';
+const SNAP_MAX_OSRM = 10, SNAP_MAX_LOCAL = 60;
+const SNAP_STEP = 25;    // m : un point retenu tous les 25 m, le trait suit la rue entre eux
+const RT = 0.02;         // taille d'un carreau de rues (degré, ~2,2 km)
 let snapBusy = false, snapAgain = false, snapT = null, snapLast = 0, snapErr = false, snapReqT = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---- Rues OSM : téléchargement, cache, graphe ---- */
+const roads = {tiles:new Set(), ways:new Map(), fail:new Map(), G:null, busy:Promise.resolve()};
+function tilesFor(pts, m = .004) {
+  let x0 = 180, x1 = -180, y0 = 90, y1 = -90;
+  for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const out = [];
+  for (let i = Math.floor((x0 - m) / RT); i <= Math.floor((x1 + m) / RT); i++) for (let j = Math.floor((y0 - m) / RT); j <= Math.floor((y1 + m) / RT); j++) out.push(i + '_' + j);
+  return out;
+}
+function addWays(list) { for (const w of list) roads.ways.set(w.i + ':' + w.n[0], w); roads.G = null; }
+async function getJSON(u, ms = 30000) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(u, {signal:ctl.signal, cache:'no-cache'}); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(to); }
+}
+// Liste des carreaux publiés (branche roads-data) ; null si indisponible
+let roadsIdx;
+async function roadsIndex() {
+  if (roadsIdx !== undefined) return roadsIdx;
+  for (const b of ROADS_BASE) { const j = await getJSON(b + 'index.json', 15000); if (j?.tiles) { j.set = new Set(j.tiles); return roadsIdx = j; } }
+  return null;   // on réessaiera au prochain appel
+}
+function decodeTile(j) {
+  return j.w.map(([i, dn, dx, dy]) => { let n = 0, x = 0, y = 0; const N = [], G = []; for (let k = 0; k < dn.length; k++) { n += dn[k]; x += dx[k]; y += dy[k]; N.push(n); G.push([x / 1e6, y / 1e6]); } return {i, n:N, g:G}; });
+}
+async function fetchStaticTile(k, idx) {
+  if (!idx.set.has(k)) return [];   // carreau sans route (mer, brousse…)
+  for (const b of ROADS_BASE) { const j = await getJSON(b + k + '.json'); if (j?.w) return decodeTile(j); }
+  return null;
+}
+async function fetchTile(k) {   // secours : serveurs Overpass
+  const [i, j] = k.split('_').map(Number), bb = [j*RT, i*RT, (j+1)*RT, (i+1)*RT].map(v => v.toFixed(4)).join(',');
+  const q = `[out:json][timeout:60];way["highway"~"${HWY}"](${bb});out geom;`;
+  const urls = [...OVERPASS, ...OVERPASS];   // 2 tours : les serveurs Overpass sont souvent saturés un instant
+  for (let n = 0; n < urls.length; n++) {
+    const u = urls[n]; if (n === OVERPASS.length) await sleep(4000);
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 70000);
+    try {
+      const r = await fetch(u, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
+      const j = r.ok ? await r.json().catch(() => null) : null;
+      if (!j || !Array.isArray(j.elements) || j.remark?.includes('error')) continue;
+      return j.elements.filter(w => w.nodes?.length >= 2 && w.geometry?.length === w.nodes.length)
+        .map(w => ({i:w.id, n:w.nodes, g:w.geometry.map(c => [+c.lon.toFixed(6), +c.lat.toFixed(6)])}));
+    } catch {} finally { clearTimeout(to); }
+  }
+  return null;
+}
+async function loadTile(k) {
+  if (roads.tiles.has(k)) return true;
+  const cached = await DB.get('kv', 'roads:' + k).catch(() => null);
+  if (cached) {
+    addWays(cached.w); roads.tiles.add(k);
+    // rues mises à jour depuis (nouvelle version mensuelle) : rafraîchissement en arrière-plan
+    if (navigator.onLine && roadsIdx?.v && cached.v !== roadsIdx.v) fetchStaticTile(k, roadsIdx).then(w => { if (w) { DB.set('kv', 'roads:' + k, {t:Date.now(), v:roadsIdx.v, w}).catch(() => {}); addWays(w); } });
+    return true;
+  }
+  if (!navigator.onLine || Date.now() - (roads.fail.get(k) || 0) < 60000) return false;
+  const idx = await roadsIndex();
+  let w = idx ? await fetchStaticTile(k, idx) : null, v = idx?.v;
+  if (!w) { w = await fetchTile(k); v = 'overpass'; }
+  if (!w) { roads.fail.set(k, Date.now()); return false; }
+  await DB.set('kv', 'roads:' + k, {t:Date.now(), v, w}).catch(() => {});
+  addWays(w); roads.tiles.add(k); return true;
+}
+// un seul téléchargement à la fois (respect des serveurs Overpass)
+function roadsReady(pts) { const p = roads.busy.then(async () => { for (const k of tilesFor(pts)) if (!await loadTile(k)) return false; return true; }); roads.busy = p.catch(() => {}); return p; }
+let roadsPre = 0;
+function prefetchRoads(pt) { if (!navigator.onLine || Date.now() - roadsPre < 30000) return; roadsPre = Date.now(); roadsReady([[pt[0] - .008, pt[1] - .008], [pt[0] + .008, pt[1] + .008]]).catch(() => {}); }
+const GC = .001; // maille de l'index spatial (~110 m)
+function roadGraph() {
+  if (roads.G) return roads.G;
+  const pos = new Map(), adj = new Map(), edges = [], grid = new Map();
+  const link = (a, b, L) => { let l = adj.get(a); if (!l) adj.set(a, l = []); l.push(b, L); };
+  for (const w of roads.ways.values()) for (let k = 0; k < w.n.length; k++) {
+    pos.set(w.n[k], w.g[k]); if (!k || w.n[k-1] === w.n[k]) continue;
+    const pa = w.g[k-1], pb = w.g[k], L = dist(pa, pb), e = edges.push([w.n[k-1], w.n[k], L]) - 1;
+    link(w.n[k-1], w.n[k], L); link(w.n[k], w.n[k-1], L);
+    for (let x = Math.floor(Math.min(pa[0], pb[0]) / GC); x <= Math.floor(Math.max(pa[0], pb[0]) / GC); x++)
+      for (let y = Math.floor(Math.min(pa[1], pb[1]) / GC); y <= Math.floor(Math.max(pa[1], pb[1]) / GC); y++) { const key = x + ',' + y; let c = grid.get(key); if (!c) grid.set(key, c = []); c.push(e); }
+  }
+  return roads.G = {pos, adj, edges, grid};
+}
+// Projections possibles d'un point sur les rues à moins de R mètres
+function candidates(G, p, R) {
+  const kx = 111320 * Math.cos(p[1] * Math.PI / 180), ky = 110540, seen = new Set(), out = [];
+  const cx = Math.floor(p[0] / GC), cy = Math.floor(p[1] / GC);
+  for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (const e of G.grid.get(x + ',' + y) || []) {
+    if (seen.has(e)) continue; seen.add(e);
+    const [a, b, L] = G.edges[e], A = G.pos.get(a), B = G.pos.get(b);
+    const ax = (A[0] - p[0]) * kx, ay = (A[1] - p[1]) * ky, bx = (B[0] - p[0]) * kx, by = (B[1] - p[1]) * ky;
+    const dx = bx - ax, dy = by - ay, l2 = dx*dx + dy*dy;
+    const t = l2 ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / l2)) : 0;
+    const px = ax + t*dx, py = ay + t*dy, d = Math.hypot(px, py);
+    if (d <= R) out.push({a, b, L, t, d, x:[+(p[0] + px / kx).toFixed(7), +(p[1] + py / ky).toFixed(7)]});
+  }
+  return out.sort((u, v) => u.d - v.d).slice(0, 6);
+}
+function heap() { const h = []; return {
+  push(c, n) { h.push([c, n]); let i = h.length - 1; while (i) { const q = (i - 1) >> 1; if (h[q][0] <= h[i][0]) break; [h[q], h[i]] = [h[i], h[q]]; i = q; } },
+  pop() { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2*i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; },
+  get size() { return h.length; } }; }
+// Chemins le long des rues depuis la projection c vers chaque projection de « list »
+function routesFrom(G, c, list, bound) {
+  const res = list.map(o => {
+    if (c.raw || o.raw) return {len:dist(c.x, o.x), path:[c.x, o.x]};
+    if ((o.a === c.a && o.b === c.b) || (o.a === c.b && o.b === c.a)) { const t2 = o.a === c.a ? o.t : 1 - o.t; return {len:Math.abs(t2 - c.t) * c.L, path:[c.x, o.x]}; }
+    return null;
+  });
+  const want = new Set(); list.forEach((o, j) => { if (!res[j]) { want.add(o.a); want.add(o.b); } });
+  if (!want.size) return res;
+  const D = new Map([[c.a, c.t * c.L], [c.b, (1 - c.t) * c.L]]), prev = new Map(), H = heap(), done = new Set();
+  H.push(D.get(c.a), c.a); H.push(D.get(c.b), c.b);
+  let left = want.size;
+  while (H.size && left) {
+    const [dc, n] = H.pop(); if (done.has(n)) continue; done.add(n);
+    if (want.has(n)) left--;
+    if (dc > bound) break;
+    const l = G.adj.get(n) || [];
+    for (let k = 0; k < l.length; k += 2) { const m = l[k], nd = dc + l[k+1]; if (nd < (D.get(m) ?? Infinity)) { D.set(m, nd); prev.set(m, n); H.push(nd, m); } }
+  }
+  const nodePath = n => { const out = []; while (n !== undefined) { out.push(G.pos.get(n)); n = prev.get(n); } return out.reverse(); };
+  list.forEach((o, j) => {
+    if (res[j]) return;
+    const va = done.has(o.a) ? D.get(o.a) + o.t * o.L : Infinity, vb = done.has(o.b) ? D.get(o.b) + (1 - o.t) * o.L : Infinity;
+    const v = Math.min(va, vb); if (!(v <= bound)) return;
+    res[j] = {len:v, path:[c.x, ...nodePath(va <= vb ? o.a : o.b), o.x]};
+  });
+  return res;
+}
+// Calage local (Viterbi). first = projection retenue pour le 1er point lors du paquet précédent.
+function matchLocal(pts, first, man) {
+  const G = roadGraph(), sig = man ? 12 : 8, beta = man ? 40 : 12;
+  const R = p => man ? 35 : Math.min(50, Math.max(20, (p[3] || 10) * 1.5));
+  const C = pts.map((p, k) => {
+    if (!k && first) return [first];
+    const c = candidates(G, p, R(p));
+    return c.length ? c : [{raw:true, d:R(p), x:[p[0], p[1]]}];   // pas de rue OSM ici : on garde le point
+  });
+  const em = c => (c.d / sig) ** 2 / 2 + (c.raw ? 3 : 0);
+  let cost = C[0].map(em); const back = [];
+  for (let k = 1; k < C.length; k++) {
+    const gc = dist(pts[k-1], pts[k]), bound = Math.max(300, gc * 3 + 100);
+    const nc = C[k].map(() => Infinity), bp = C[k].map(() => -1), paths = C[k].map(() => null);
+    C[k-1].forEach((c, i) => {
+      if (!isFinite(cost[i])) return;
+      routesFrom(G, c, C[k], bound).forEach((r, j) => {
+        if (!r) return;
+        const v = cost[i] + Math.abs(r.len - gc) / beta + em(C[k][j]);
+        if (v < nc[j]) { nc[j] = v; bp[j] = i; paths[j] = r.path; }
+      });
+    });
+    if (nc.every(v => !isFinite(v))) {   // pas de chemin par les rues : on relie en ligne droite
+      const bi = cost.indexOf(Math.min(...cost));
+      C[k].forEach((o, j) => { nc[j] = cost[bi] + em(o) + 5; bp[j] = bi; paths[j] = [C[k-1][bi].x, o.x]; });
+    }
+    back.push({bp, paths}); cost = nc;
+  }
+  let j = cost.indexOf(Math.min(...cost)); const last = C.at(-1)[j], parts = [];
+  for (let k = back.length - 1; k >= 0; k--) { parts.push(back[k].paths[j]); j = back[k].bp[j]; }
+  const out = [C[0][j].x];
+  for (const seg of parts.reverse()) for (const q of seg) if (dist(out.at(-1), q) > .5) out.push(q);
+  return {coords:out, last:last.raw ? null : last};
+}
+
+/* ---- Secours : serveurs OSRM publics ---- */
 async function osrmMatch(kind, pts, man) {
   let err;
   for (const base of SNAP_URLS[kind] || SNAP_URLS.collecte) {
@@ -675,22 +848,31 @@ async function osrmMatch1(base, pts, man) {
     throw new Error('calage ' + (j.code || r.status));
   } finally { clearTimeout(to); }
 }
+
+/* ---- Calage d'un tronçon, par paquets ---- */
 function snapValid(seg, st) { return st && st.done <= seg.length && (!st.done || (seg[st.done-1][2] === st.lt && seg[st.done-1][0] === st.lx)); }
 async function snapSeg(d, i, final) {
   const seg = d.segs[i]; d.snap = d.snap || [];
   if (!snapValid(seg, d.snap[i])) d.snap[i] = {done:0, coords:[]};
   const st = d.snap[i];
   for (;;) {
-    const start = st.done ? st.done - 1 : 0, idx = [start];
-    for (let j = start + 1; j < seg.length && idx.length < SNAP_MAX; j++) if (dist(seg[idx.at(-1)], seg[j]) >= SNAP_STEP || (final && j === seg.length - 1)) idx.push(j);
-    if (final && idx.length < SNAP_MAX && idx.at(-1) !== seg.length - 1 && seg.length - 1 > start) idx.push(seg.length - 1);
+    const start = st.done ? st.done - 1 : 0;
+    let idx = [start];
+    for (let j = start + 1; j < seg.length && idx.length < SNAP_MAX_LOCAL; j++) if (dist(seg[idx.at(-1)], seg[j]) >= SNAP_STEP || (final && j === seg.length - 1)) idx.push(j);
     if (idx.length < 2 || (!final && idx.length < 5)) break;
-    const end = idx.at(-1) + 1, part = idx.map(j => seg[j]);
-    const g = await osrmMatch(d.kind, part, d.mode === 'man');
-    if (d.snap[i] !== st || !snapValid(seg, st)) return;   // tracé modifié pendant la requête
+    let g, cand = null;
+    if (await roadsReady(seg.slice(start, idx.at(-1) + 1))) {
+      const r = matchLocal(idx.map(j => seg[j]), st.cand, d.mode === 'man'); g = r.coords; cand = r.last; st.src = 'local';
+    } else {
+      if (!navigator.onLine) throw new Error('hors ligne');
+      idx = idx.slice(0, SNAP_MAX_OSRM);
+      g = await osrmMatch(d.kind, idx.map(j => seg[j]), d.mode === 'man'); st.src = 'osrm';
+    }
+    if (d.snap[i] !== st || !snapValid(seg, st)) return;   // tracé modifié pendant le calage
+    const end = idx.at(-1) + 1;
     let add = g || seg.slice(start, end).map(p => [p[0], p[1]]);
     if (st.coords.length && add.length && dist(st.coords.at(-1), add[0]) < 15) add = add.slice(1);
-    st.coords.push(...add); st.done = end; st.lt = seg[end-1][2]; st.lx = seg[end-1][0];
+    st.coords.push(...add); st.done = end; st.cand = cand; st.lt = seg[end-1][2]; st.lx = seg[end-1][0];
   }
 }
 async function snapDraft(d, final) { for (let i = 0; i < d.segs.length; i++) if (d.segs[i].length >= 2) await snapSeg(d, i, final); }
@@ -704,7 +886,7 @@ function geomSegs(d) {
   }).filter(s => s.length);
 }
 function snapSoon(now) {
-  const d = S.draft; if (!d || d.kind === 'mobilier' || d.noSnap || !navigator.onLine) return;
+  const d = S.draft; if (!d || d.kind === 'mobilier' || d.noSnap) return;
   clearTimeout(snapT);
   snapT = setTimeout(runSnap, now ? 600 : Math.max(0, 15000 - (Date.now() - snapLast)));
 }
@@ -720,8 +902,8 @@ async function runSnap() {
 }
 function updSnapPill() {
   const d = S.draft, b = $('pSnap'); if (!d || !b) return;
-  b.className = 'pill ' + (d.noSnap ? 'mid' : snapErr || !navigator.onLine ? 'mid' : 'ok') + (d.kind === 'mobilier' ? ' hide' : '');
-  b.textContent = d.noSnap ? '🛣 Calage désactivé' : !navigator.onLine ? '🛣 Calage au retour du réseau' : snapErr ? '🛣 Calage en attente' : '🛣 Calé sur la route';
+  b.className = 'pill ' + (d.noSnap || snapErr ? 'mid' : 'ok') + (d.kind === 'mobilier' ? ' hide' : '');
+  b.textContent = d.noSnap ? '🛣 Calage désactivé' : snapErr ? (navigator.onLine ? '🛣 Calage en attente' : '🛣 Rues de la zone à télécharger (réseau)') : '🛣 Calé sur la route';
 }
 $('pSnap').onclick = () => {
   const d = S.draft; if (!d) return;
@@ -791,7 +973,7 @@ async function finishTrace() {
   const keep = d.segs.map((s, i) => s.length >= 2 ? i : -1).filter(i => i >= 0);
   d.snap = keep.map(i => (d.snap || [])[i] || null); d.segs = keep.map(i => d.segs[i]);
   d.state = 'done'; d.status = 'a_completer';
-  if (!d.noSnap && navigator.onLine) { toast('Calage du tracé sur la voirie…'); try { await snapDraft(d, true); } catch {} }
+  if (!d.noSnap) { toast('Calage du tracé sur la voirie…'); try { await snapDraft(d, true); } catch {} }
   if (d.runStart) { d.elapsed += (Date.now() - d.runStart)/1000; d.runStart = null; }
   await DB.set('queue', d.id, d); await DB.del('kv', 'draft');
   S.draft = null; clearInterval(S.timer); keepAwake(false);
