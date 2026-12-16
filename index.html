@@ -476,6 +476,8 @@ async function openView(li) {
     const col = kind === 'collecte' ? '#0b5d3b' : '#b36b00';
     L.geoJSON(r.geometry, {style:{color:'#fff', weight:9, opacity:.9}}).addTo(vlayer);
     const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}, pointToLayer:(f, ll) => L.circleMarker(ll, {radius:11, color:'#fff', weight:3, fillColor:'#1f4e79', fillOpacity:1})}).addTo(vlayer);
+    const g = r.geometry, lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+    startEnd(vlayer, lines);
     for (const p of r.reperes || []) L.circleMarker([p.lat, p.lon], {radius:8, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.nom || p.label || (p.type || 'Repère').replace(/_/g, ' '))).addTo(vlayer);
     setTimeout(() => { vmap.invalidateSize(); if (r.geometry.type === 'Point') vmap.setView([r.geometry.coordinates[1], r.geometry.coordinates[0]], 18); else vmap.fitBounds(gl.getBounds().pad(.15)); }, 80);
   } catch (e) { toast(e.message); }
@@ -519,6 +521,13 @@ function initMap() {
 }
 $('bLayer').onclick = () => { satOn = !satOn; if (satOn) { map.removeLayer(lyrPlan); lyrSat.addTo(map); } else { map.removeLayer(lyrSat); lyrPlan.addTo(map); } $('bLayer').textContent = satOn ? 'Plan' : 'Sat'; };
 $('bCenter').onclick = () => { followMe = true; if (S.lastFix) map.setView([S.lastFix[1], S.lastFix[0]], Math.max(map.getZoom(), 17)); else toast('Position GPS pas encore disponible'); };
+// Point vert = départ du circuit, point rouge = fin (collecte et balayage)
+function startEnd(group, lines, fin = 'Fin du circuit') {
+  lines = lines.filter(l => l.length); if (!lines.length) return;
+  const a = lines[0][0], b = lines.at(-1).at(-1);
+  if (lines.length > 1 || lines[0].length > 1) L.circleMarker([b[1], b[0]], {radius:9, color:'#fff', weight:3, fillColor:'#d32f2f', fillOpacity:1}).bindTooltip(fin).addTo(group);
+  L.circleMarker([a[1], a[0]], {radius:9, color:'#fff', weight:3, fillColor:'#2e7d32', fillOpacity:1}).bindTooltip('Départ du circuit').addTo(group);
+}
 const POI_COL = {repere:'#e65100', point_collecte:'#0b5d3b', bac:'#1565c0', depot_sauvage:'#c62828', debut:'#2e7d32', fin:'#111', obstacle:'#ef6c00', autre:'#6a1b9a'};
 function draw() {
   const d = S.draft; if (!d || !map) return;
@@ -531,13 +540,13 @@ function draw() {
   const col = d.kind === 'collecte' ? '#0b5d3b' : '#b36b00';
   // Trajet GPS brut (toutes les positions reçues, même imprécises) en pointillé
   if (d.mode === 'gps' && (d.raw || []).length > 1) L.polyline(d.raw.map(p => [p[1], p[0]]), {color:'#1565c0', weight:3, opacity:.7, dashArray:'6 8'}).addTo(lineL);
-  const first = d.segs.find(s => s.length)?.[0];
-  if (first) L.circleMarker([first[1], first[0]], {radius:7, color:'#fff', weight:3, fillColor:'#2e7d32', fillOpacity:1}).bindTooltip('Départ').addTo(lineL);
-  for (const s of geomSegs(d)) if (s.length) {
+  const gs = geomSegs(d);
+  for (const s of gs) if (s.length) {
     L.polyline(s.map(p => [p[1], p[0]]), {color:'#fff', weight:9, opacity:.9}).addTo(lineL);
     L.polyline(s.map(p => [p[1], p[0]]), {color:col, weight:5}).addTo(lineL);
   }
   if (d.mode === 'man') for (const s of d.segs) s.forEach(p => L.circleMarker([p[1], p[0]], {radius:4, color:col, fillColor:'#fff', fillOpacity:1, weight:2}).addTo(lineL));
+  startEnd(lineL, gs, d.state === 'rec' ? 'Fin (position actuelle du tracé)' : 'Fin du circuit');
   updSnapPill();
   for (const p of d.pois) L.circleMarker([p.lat, p.lon], {radius:9, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.label || (p.type || 'Repère').replace(/_/g, ' '))).addTo(poiL);
   $('sLen').textContent = fmtLen(lineLen(d)); $('sPts').textContent = nPts(d); $('sPoi').textContent = d.pois.length;
