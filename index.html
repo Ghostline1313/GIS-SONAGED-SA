@@ -3,60 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b5d3b">
+<meta name="theme-color" content="#467049">
 <title>SN Collecte SONAGED</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@300;400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{--g:#0b5d3b;--g2:#0f7a4d;--gl:#e7f3ec;--y:#f2b705;--r:#c62828;--bg:#f4f6f5;--card:#fff;--ink:#14201a;--mut:#5d6b63;--line:#dde4df}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1511;--card:#16211b;--ink:#e8efe9;--mut:#9fb0a6;--line:#26352c;--gl:#173225}}
+:root{/* Charte graphique SONAGED 2024 */--g:#467049;--g2:#38593b;--gc:#aeca5f;--gci:#1f2a12;--gl:#eef4dc;--gris:#626160;--y:#f2b705;--r:#c62828;--bg:#f5f7f2;--card:#fff;--ink:#1b241c;--mut:#626160;--line:#dfe5d8}
+@media(prefers-color-scheme:dark){:root{--bg:#101611;--card:#182119;--ink:#eef2ea;--mut:#a9b3a6;--line:#2a3829;--gl:#243220}}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Aller,Ubuntu,system-ui,sans-serif}
+h1,h2,.top b,.kind b,.logo b{font-family:'Loew',Ubuntu,system-ui,sans-serif;font-weight:700;letter-spacing:.01em}
 button,input,select,textarea{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .hide{display:none!important}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:0;border-radius:12px;background:var(--g);color:#fff;font-weight:700;cursor:pointer}
-.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gc);outline-offset:2px}
 .btn.sec{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
 .btn.warn{background:var(--y);color:#241b00}.btn.red{background:var(--r)}
 .btn:disabled{opacity:.5}
 label{display:block;font-size:14px;font-weight:600;color:var(--mut);margin:12px 0 4px}
 input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);font-size:16px}
 textarea{min-height:80px}
-.top{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:var(--g);color:#fff}
+.top{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:var(--g);color:#fff;border-bottom:3px solid var(--gc)}
+.top .sym{height:26px;width:auto;flex:none;margin-right:2px}
 .top b{font-size:17px}.top small{display:block;opacity:.85;font-size:13px}
 .top .sp{flex:1}
 .net{font-size:12px;font-weight:700;padding:4px 9px;border-radius:99px;background:rgba(255,255,255,.18)}
 .net.off{background:var(--y);color:#241b00}
 .wrap{max-width:720px;margin:0 auto;padding:16px 14px calc(env(safe-area-inset-bottom) + 24px)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card>h2{padding-left:10px;border-left:4px solid var(--gc)}
 h2{font-size:20px;margin:0 0 6px}
 .mut{color:var(--mut);font-size:14px}
-.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);z-index:3000;max-width:92vw;background:#14201a;color:#fff;padding:12px 16px;border-radius:12px;font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);z-index:3000;max-width:92vw;background:#1b241c;color:#fff;border-left:4px solid var(--gc);padding:12px 16px;border-radius:12px;font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 </style>
 </head>
 <body>
 
 <!-- ===== Connexion ===== -->
 <style>
-#login{min-height:100%;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(160deg,var(--g) 0 45%,var(--bg) 45%)}
+#login{min-height:100%;display:grid;place-items:center;padding:24px 16px;background:url(img/symbole-blanc.png) no-repeat right -50px top 18px/240px auto,linear-gradient(160deg,var(--g) 0 45%,var(--bg) 45%)}
 #login .card{width:100%;max-width:400px;padding:24px}
-.logo{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-.logo svg{flex:none}
-.logo b{font-size:20px;display:block;line-height:1.1}
+.logo{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.logo img{width:110px;height:auto}
+.logo b{font-size:22px;display:block;line-height:1.1;color:var(--g)}
+@media(prefers-color-scheme:dark){.logo b{color:var(--gc)}.logo img{content:url(img/logo-sonaged-blanc.png)}}
 #login .btn{width:100%;margin-top:18px}
 .err{color:var(--r);font-size:14px;margin-top:10px;font-weight:600}
 </style>
 <section id="login" class="hide">
   <form class="card" id="fLogin" autocomplete="on">
     <div class="logo">
-      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b5d3b"/><path d="M10 34 C16 20,22 30,28 18 S38 14,38 14" stroke="#f2b705" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="10" cy="34" r="4" fill="#fff"/><circle cx="38" cy="14" r="4" fill="#fff"/></svg>
-      <div><b>SN Collecte</b><span class="mut">SONAGED · DSI-SIG</span></div>
+      <img src="img/logo-sonaged.png" alt="SONAGED" width="110" height="136">
+      <div><b>SN Collecte</b><span class="mut">DSI-SIG · Relevé terrain</span></div>
     </div>
     <p class="mut">Connectez-vous avec le même matricule et le même mot de passe que le plugin QGIS SONAGED REMONTE.</p>
     <label for="lUser">Matricule</label>
@@ -70,7 +74,7 @@ h2{font-size:20px;margin:0 0 6px}
 </section>
 <style>
 .link{display:block;margin:14px auto 0;min-height:44px;padding:0 10px;border:0;background:none;color:var(--g2);font-weight:700;text-decoration:underline;cursor:pointer}
-@media(prefers-color-scheme:dark){.link{color:#7fd3a6}}
+@media(prefers-color-scheme:dark){.link{color:var(--gc)}}
 .okmsg{background:var(--gl);border-radius:12px;padding:12px;font-weight:600;margin-top:12px}
 </style>
 
@@ -81,7 +85,8 @@ h2{font-size:20px;margin:0 0 6px}
 .kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .kind{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 16px;border-radius:16px;border:0;cursor:pointer;text-align:left;color:#fff;min-height:132px}
 .kind b{font-size:18px;line-height:1.15}.kind span{font-size:13px;opacity:.9}
-.kind.col{background:var(--g)}.kind.bal{background:#7a4b00}.kind.mob{background:#1f4e79;grid-column:1/-1;min-height:96px}
+.kind.col{background:var(--g)}.kind.bal{background:var(--gc);color:var(--gci)}.kind.bal svg{stroke:var(--gci)}.kind.mob{background:var(--gris);grid-column:1/-1;min-height:96px}
+.kind{box-shadow:0 2px 0 rgba(0,0,0,.08)}.kind:active{transform:translateY(1px)}
 .kind svg{margin-bottom:auto}
 .queue{display:flex;align-items:center;gap:12px;background:#fff4cf;color:#3a2c00;border-radius:14px;padding:12px 14px;margin-bottom:14px}
 .queue b{flex:1}
@@ -89,15 +94,15 @@ h2{font-size:20px;margin:0 0 6px}
 .list{list-style:none;margin:0;padding:0}
 .list li{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .list li:first-child{border-top:0}
-.tag{flex:none;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:#d9f2e3;color:#0b5d3b}
-.tag.bal{background:#f6e7cf;color:#7a4b00}.tag.att{background:#fff4cf;color:#6b5200}
+.tag{flex:none;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:#e9f1d2;color:#3e5a1c}
+.tag.bal{background:#f0f0ef;color:#454443}.tag.att{background:#fff4cf;color:#6b5200}
 .list .t{flex:1}.list .t b{display:block}.list .t small{color:var(--mut)}
 .list li.open{cursor:pointer}.list li.open::after{content:'›';font-size:26px;color:var(--mut);line-height:1}
 #vmap{height:58vh;border-radius:14px;margin:10px 0;background:#dfe6e2}
 .draft{border:2px dashed var(--y)}
 </style>
 <section id="home" class="hide">
-  <div class="top"><div><b>SN Collecte</b><small id="hDeleg"></small></div><div class="sp"></div><span class="net" id="net1">En ligne</span></div>
+  <div class="top"><img class="sym" src="img/symbole-blanc.png" alt=""><div><b>SN Collecte</b><small id="hDeleg"></small></div><div class="sp"></div><span class="net" id="net1">En ligne</span></div>
   <div class="wrap">
     <div class="card who"><div><b id="hName"></b><div class="mut" id="hRole"></div><button type="button" class="link" id="bPw" style="margin:4px 0 0;padding:0;min-height:32px;text-align:left">Changer mon mot de passe</button></div><button class="btn sec" id="bLogout">Déconnexion</button></div>
     <div class="card draft hide" id="draftCard"><b id="draftTitle">Activités en cours</b><div id="draftList"></div></div>
@@ -118,7 +123,7 @@ h2{font-size:20px;margin:0 0 6px}
 #map{flex:1;min-height:200px;background:#dfe6e2}
 .hud{position:absolute;z-index:900;left:10px;right:10px;top:10px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
 .pill{pointer-events:auto;background:var(--card);color:var(--ink);border-radius:99px;padding:6px 12px;font-size:14px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.18)}
-.pill.ok{background:#d9f2e3;color:#0b5d3b}.pill.mid{background:#fff4cf;color:#6b5200}.pill.bad{background:#fde0e0;color:#8e1b1b}
+.pill.ok{background:#e9f1d2;color:#3e5a1c}.pill.mid{background:#fff4cf;color:#6b5200}.pill.bad{background:#fde0e0;color:#8e1b1b}
 .mapbox{position:relative;flex:1;display:flex}
 .fab{position:absolute;z-index:900;right:10px;display:flex;flex-direction:column;gap:8px}
 .fab button{width:48px;height:48px;border-radius:12px;border:0;background:var(--card);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.2);font-weight:800;cursor:pointer}
@@ -224,7 +229,7 @@ h2{font-size:20px;margin:0 0 6px}
 .acts{display:flex;gap:8px;flex:none}.acts .btn{min-height:42px;padding:0 14px;font-size:14px}
 .list li{flex-wrap:wrap}.list li .acts:not(:empty){flex-basis:100%;justify-content:flex-end}
 .list li.open:has(.acts .btn)::after{content:none}
-.tag.ok2{background:#d9f2e3;color:#0b5d3b}.tag.reg{background:#dbe7ff;color:#1a3f8f}
+.tag.ok2{background:#e9f1d2;color:#3e5a1c}.tag.reg{background:#dbe7ff;color:#1a3f8f}
 </style>
 
 <div class="sheet hide" id="forgotSheet"><div>
@@ -484,9 +489,9 @@ async function openView(li) {
                     : await rpc('web_route_geom', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
     const kind = local ? local.kind : li.dataset.kind;
     if (!r) { toast('Tracé introuvable'); return; }
-    const col = kind === 'collecte' ? '#0b5d3b' : '#b36b00';
-    L.geoJSON(r.geometry, {style:{color:'#fff', weight:9, opacity:.9}}).addTo(vlayer);
-    const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}, pointToLayer:(f, ll) => L.circleMarker(ll, {radius:11, color:'#fff', weight:3, fillColor:'#1f4e79', fillOpacity:1})}).addTo(vlayer);
+    const col = kind === 'collecte' ? '#467049' : '#aeca5f';
+    L.geoJSON(r.geometry, {style:{color:kind === 'collecte' ? '#fff' : '#38593b', weight:9, opacity:.9}}).addTo(vlayer);
+    const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}, pointToLayer:(f, ll) => L.circleMarker(ll, {radius:11, color:'#fff', weight:3, fillColor:'#626160', fillOpacity:1})}).addTo(vlayer);
     const g = r.geometry, lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
     startEnd(vlayer, lines);
     for (const p of r.reperes || []) L.circleMarker([p.lat, p.lon], {radius:8, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.nom || p.label || (p.type || 'Repère').replace(/_/g, ' '))).addTo(vlayer);
@@ -564,22 +569,22 @@ function startEnd(group, lines, fin = 'Fin du circuit') {
   if (lines.length > 1 || lines[0].length > 1) L.circleMarker([b[1], b[0]], {radius:9, color:'#fff', weight:3, fillColor:'#d32f2f', fillOpacity:1}).bindTooltip(fin).addTo(group);
   L.circleMarker([a[1], a[0]], {radius:9, color:'#fff', weight:3, fillColor:'#2e7d32', fillOpacity:1}).bindTooltip('Départ du circuit').addTo(group);
 }
-const POI_COL = {repere:'#e65100', point_collecte:'#0b5d3b', bac:'#1565c0', depot_sauvage:'#c62828', debut:'#2e7d32', fin:'#111', obstacle:'#ef6c00', autre:'#6a1b9a'};
+const POI_COL = {repere:'#e65100', point_collecte:'#467049', bac:'#1565c0', depot_sauvage:'#c62828', debut:'#2e7d32', fin:'#111', obstacle:'#ef6c00', autre:'#6a1b9a'};
 function draw() {
   const d = S.draft; if (!d || !map) return;
   lineL.clearLayers(); poiL.clearLayers();
   if (d.kind === 'mobilier') {
     for (const q of S.mobDone || []) L.circleMarker([q[1], q[0]], {radius:8, color:'#fff', weight:2, fillColor:'#6b7f73', fillOpacity:.9}).bindTooltip('Point déjà ajouté').addTo(lineL);
-    if (d.point) L.circleMarker([d.point[1], d.point[0]], {radius:12, color:'#fff', weight:3, fillColor:'#1f4e79', fillOpacity:1}).bindTooltip('Mobilier').addTo(lineL);
+    if (d.point) L.circleMarker([d.point[1], d.point[0]], {radius:12, color:'#fff', weight:3, fillColor:'#626160', fillOpacity:1}).bindTooltip('Mobilier').addTo(lineL);
     $('mPos').textContent = d.point ? (d.point[3] != null ? `GPS ± ${d.point[3]} m` : 'Placée sur la carte') : '—';
     $('mPh').textContent = (d.photos || []).length; return;
   }
-  const col = d.kind === 'collecte' ? '#0b5d3b' : '#b36b00';
+  const col = d.kind === 'collecte' ? '#467049' : '#aeca5f';
   // Trajet GPS brut (toutes les positions reçues, même imprécises) en pointillé
   if (d.mode === 'gps' && (d.raw || []).length > 1) L.polyline(d.raw.map(p => [p[1], p[0]]), {color:'#1565c0', weight:3, opacity:.7, dashArray:'6 8'}).addTo(lineL);
   const gs = geomSegs(d);
   for (const s of gs) if (s.length) {
-    L.polyline(s.map(p => [p[1], p[0]]), {color:'#fff', weight:9, opacity:.9}).addTo(lineL);
+    L.polyline(s.map(p => [p[1], p[0]]), {color:d.kind === 'collecte' ? '#fff' : '#38593b', weight:9, opacity:.9}).addTo(lineL);
     L.polyline(s.map(p => [p[1], p[0]]), {color:col, weight:5}).addTo(lineL);
   }
   if (d.mode === 'man') for (const s of d.segs) s.forEach(p => L.circleMarker([p[1], p[0]], {radius:4, color:col, fillColor:'#fff', fillOpacity:1, weight:2}).addTo(lineL));
