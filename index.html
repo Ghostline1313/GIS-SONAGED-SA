@@ -118,7 +118,7 @@ h2{font-size:20px;margin:0 0 6px}
       <button class="kind mob" data-kind="mobilier"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M5 7h14l-1.5 13h-11zM3 7h18M9 7V4h6v3"/></svg><b>Mobilier urbain</b><span>Bac de rue, caisse polybenne, PP, PRN, PRC…</span></button>
     </div>
     <div class="queue hide" id="queueBox"><b id="queueTxt"></b><button class="btn" id="bSync">Envoyer</button></div>
-    <div class="card"><h2>Liste des données collectées</h2><ul class="list" id="myList"><li class="mut">Chargement…</li></ul></div>
+    <div class="card"><div class="lh"><h2>Liste des données collectées</h2><button type="button" class="btn sec" id="bHist"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>Historique</button></div><ul class="list" id="myList"><li class="mut">Chargement…</li></ul></div>
   </div>
 </section>
 
@@ -236,6 +236,11 @@ h2{font-size:20px;margin:0 0 6px}
 .acts{display:flex;gap:8px;flex:none}.acts .btn{min-height:42px;padding:0 14px;font-size:14px}
 .list li{flex-wrap:wrap}.list li .acts:not(:empty){flex-basis:100%;justify-content:flex-end}
 .list li.open:has(.acts .btn)::after{content:none}
+.lh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}.lh h2{margin:0;padding-left:10px;border-left:4px solid var(--gc);font-size:clamp(17px,4.6vw,21px)}
+#bHist{min-height:40px;padding:0 12px;font-size:14px;flex:none}
+.ibtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--r);cursor:pointer}
+.ibtn:hover{background:#fdecea}
+.tag.del{background:#fdecea;color:#8e1c1c}.left{font-size:12px;font-weight:700;color:#8e1c1c}
 .tag.ok2{background:#e9f1d2;color:#3e5a1c}.tag.reg{background:#dbe7ff;color:#1a3f8f}
 </style>
 
@@ -274,6 +279,13 @@ h2{font-size:20px;margin:0 0 6px}
   <h2 id="vTitle"></h2><div class="mut" id="vSub"></div>
   <div id="vmap"></div>
   <button class="btn sec" id="vClose" style="width:100%">Fermer</button>
+</div></div>
+
+<div class="sheet hide" id="histSheet"><div>
+  <h2>Historique des suppressions</h2>
+  <p class="mut" style="margin-top:0">Les données supprimées restent ici 24 h. Vous pouvez les restaurer avant qu'elles soient effacées définitivement.</p>
+  <ul class="list" id="histList"><li class="mut">Chargement…</li></ul>
+  <button class="btn sec" id="hClose" style="width:100%;margin-top:10px">Fermer</button>
 </div></div>
 
 <div class="sheet hide" id="confirmSheet"><div>
@@ -461,6 +473,7 @@ async function refreshQueue() {
 }
 const KIND = k => k === 'collecte' ? 'Collecte' : k === 'mobilier' ? 'Mobilier urbain' : 'Balayage';
 async function loadMine() {
+  await purgeLocalTrash();
   const q = (await DB.all('queue')).sort((a, b) => b.created - a.created);
   let rows = q.map(x => {
     const st = stOf(x), nm = (x.kind === 'mobilier' ? (x.form?.emplacement || x.form?.mtype) : x.form?.name) || `${KIND(x.kind)} du ${fmtDate(x.created)}`;
@@ -468,14 +481,72 @@ async function loadMine() {
     const acts = st === 'a_completer' ? `<button class="btn" data-act="edit">Enregistrer</button>`
       : st === 'enregistre' ? `<button class="btn sec" data-act="edit">Modifier</button><button class="btn" data-act="deploy">Déployer</button>`
       : '';
-    return `<li class="open" tabindex="0" data-local="${esc(x.id)}">${tag}<div class="t"><b>${esc(nm)}</b><small>${KIND(x.kind)} · ${x.kind === 'mobilier' ? (x.photos || []).length + ' photo(s)' : fmtLen(lineLen(x)) + ' · ' + x.pois.length + ' repère(s)'}${st === 'a_envoyer' ? ' · en attente de réseau' : ''}</small></div><div class="acts">${acts}</div></li>`;
+    return `<li class="open" tabindex="0" data-local="${esc(x.id)}">${tag}<div class="t"><b>${esc(nm)}</b><small>${KIND(x.kind)} · ${x.kind === 'mobilier' ? (x.photos || []).length + ' photo(s)' : fmtLen(lineLen(x)) + ' · ' + x.pois.length + ' repère(s)'}${st === 'a_envoyer' ? ' · en attente de réseau' : ''}</small></div><button type="button" class="ibtn" data-act="del" aria-label="Supprimer" title="Supprimer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><div class="acts">${acts}</div></li>`;
   });
   try {
     const mine = await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
-    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-code="${esc(m.code)}" data-commune="${esc(m.commune || '')}" data-statut="${esc(m.statut || '')}" data-len="${m.longueur_m ?? ''}" data-date="${esc(m.created_at || '')}" data-sub="${esc(m.code)}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : (m.commune ? ' · ' + esc(m.commune) : '')}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small></div></li>`));
+    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-code="${esc(m.code)}" data-commune="${esc(m.commune || '')}" data-statut="${esc(m.statut || '')}" data-len="${m.longueur_m ?? ''}" data-date="${esc(m.created_at || '')}" data-sub="${esc(m.code)}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : (m.commune ? ' · ' + esc(m.commune) : '')}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small></div><button type="button" class="ibtn" data-act="del" aria-label="Supprimer" title="Supprimer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></li>`));
   } catch (e) { if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : les circuits déjà déployés s\'afficheront au retour du réseau.</li>'); }
   $('myList').innerHTML = rows.length ? rows.join('') : '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
 }
+
+/* ----- Suppression et historique (corbeille 24 h) ----- */
+const TRASH_MS = 24 * 3600 * 1000;
+const localTrash = async () => (await DB.get('kv', 'corbeille')) || [];
+async function purgeLocalTrash() {
+  const all = await localTrash(), keep = [];
+  for (const t of all) {
+    if (Date.now() - t.deleted_at < TRASH_MS) { keep.push(t); continue; }
+    const x = t.item; for (const id of [...(x.photos || []), ...(x.pois || []).flatMap(p => p.photos || [])]) await DB.del('photos', id);
+  }
+  if (keep.length !== all.length) await DB.set('kv', 'corbeille', keep);
+  return keep;
+}
+const itemName = x => (x.kind === 'mobilier' ? (x.form?.emplacement || x.form?.mtype) : x.form?.name) || `${KIND(x.kind)} du ${fmtDate(x.created)}`;
+async function deleteItem(li) {
+  const name = li.querySelector('.t b')?.textContent || 'cet élément';
+  if (!await confirmBox(`Supprimer « ${name} » ?`, 'Il sera retiré de la liste et gardé 24 h dans l\'Historique, où vous pourrez le restaurer. Après 24 h, il sera effacé définitivement.')) return;
+  try {
+    if (li.dataset.local) {
+      const x = await DB.get('queue', li.dataset.local); if (!x) return loadMine();
+      const all = await localTrash(); all.unshift({tid:'L' + x.id, item:x, deleted_at:Date.now()});
+      await DB.set('kv', 'corbeille', all); await DB.del('queue', x.id);
+    } else {
+      if (!navigator.onLine) return toast('Pas de réseau : la suppression d\'un élément déjà envoyé demande une connexion.', 5000);
+      await rpc('web_delete_item', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
+    }
+    toast('Supprimé. Vous pouvez le restaurer depuis l\'Historique pendant 24 h.', 5000);
+  } catch (e) { toast(e.message, 5000); }
+  loadMine(); refreshQueue();
+}
+const leftTxt = ms => { ms = Math.max(0, ms); const h = Math.floor(ms / 3600000), m = Math.ceil(ms % 3600000 / 60000); return `Effacé définitivement dans ${h ? h + ' h ' : ''}${m} min`; };
+async function openHistory() {
+  show($('histSheet')); $('histList').innerHTML = '<li class="mut">Chargement…</li>';
+  const rows = (await purgeLocalTrash()).map(t => ({tid:t.tid, kind:t.item.kind, name:itemName(t.item), sub:'Non envoyé', at:t.deleted_at}));
+  let off = false;
+  try {
+    const srv = await rpc('web_trash_list', {p_token:S.session.token});
+    for (const t of srv) rows.push({tid:'S' + t.trash_id, kind:t.kind, name:t.name || KIND(t.kind), sub:[t.code, t.commune, t.longueur_m != null ? fmtLen(+t.longueur_m) : ''].filter(Boolean).join(' · '), at:new Date(t.deleted_at).getTime()});
+  } catch { off = true; }
+  rows.sort((a, b) => b.at - a.at);
+  $('histList').innerHTML = (rows.length ? rows.map(r => `<li data-tid="${esc(r.tid)}"><span class="tag del">Supprimé</span><div class="t"><b>${esc(r.name)}</b><small>${KIND(r.kind)}${r.sub ? ' · ' + esc(r.sub) : ''}<br>Supprimé le ${esc(fmtDate(r.at))}</small><div class="left">${leftTxt(r.at + TRASH_MS - Date.now())}</div></div><button type="button" class="btn" data-restore>Restaurer</button></li>`).join('')
+    : '<li class="mut">Aucune donnée supprimée ces dernières 24 h.</li>') + (off ? '<li class="mut">Hors ligne : les éléments déjà envoyés puis supprimés s\'afficheront au retour du réseau.</li>' : '');
+}
+$('bHist').onclick = openHistory;
+$('hClose').onclick = () => show($('histSheet'), false);
+$('histList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-restore]'); if (!b) return;
+  const tid = b.closest('li').dataset.tid; b.disabled = true;
+  try {
+    if (tid[0] === 'L') {
+      const all = await localTrash(), t = all.find(x => x.tid === tid);
+      if (!t) throw new Error('Élément introuvable ou délai de 24 h dépassé');
+      await DB.set('queue', t.item.id, t.item); await DB.set('kv', 'corbeille', all.filter(x => x.tid !== tid));
+    } else await rpc('web_restore_item', {p_token:S.session.token, p_trash_id:+tid.slice(1)});
+    toast('Restauré : l\'élément est de retour dans la liste.', 4000);
+  } catch (err) { toast(err.message, 5000); }
+  openHistory(); loadMine(); refreshQueue();
+});
 
 /* ----- Fiche d'informations au clic sur le tracé ----- */
 const STATUT = {deploye:'Déployé', a_valider:'En attente de validation', a_completer:'À compléter', enregistre:'Enregistré', a_envoyer:'En attente de réseau'};
@@ -560,9 +631,10 @@ $('myList').addEventListener('click', e => {
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'edit') return openForm(li.dataset.local);
   if (act === 'deploy') return deploy(li.dataset.local);
+  if (act === 'del') return deleteItem(li);
   openView(li);
 });
-$('myList').addEventListener('keydown', e => { const li = e.target.closest('li.open'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openView(li); } });
+$('myList').addEventListener('keydown', e => { if (e.target.closest('button')) return; const li = e.target.closest('li.open'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openView(li); } });
 $('vClose').onclick = () => show($('viewSheet'), false);
 
 /* ================= Brouillon ================= */
@@ -1265,9 +1337,9 @@ $('fSave').onclick = async () => {
   else toast('Fiche enregistrée. Appuyez sur « Déployer » pour l\'envoyer sur la plateforme.', 5000);
 };
 $('fDelete').onclick = async () => {
-  if (!await confirmBox('Supprimer ce circuit ?', 'Le tracé, les repères et les photos de ce circuit seront effacés du téléphone. Cette action est définitive.')) return;
+  if (!await confirmBox('Supprimer cet élément ?', 'Il sera retiré de la liste et gardé 24 h dans l\'Historique, où vous pourrez le restaurer. Après 24 h, il sera effacé définitivement.')) return;
   const d = await DB.get('queue', editId);
-  if (d) { for (const id of [...(d.photos || []), ...d.pois.flatMap(p => p.photos)]) await DB.del('photos', id); await DB.del('queue', d.id); }
+  if (d) { const all = await localTrash(); all.unshift({tid:'L' + d.id, item:d, deleted_at:Date.now()}); await DB.set('kv', 'corbeille', all); await DB.del('queue', d.id); toast('Supprimé. Restaurable depuis l\'Historique pendant 24 h.', 5000); }
   show($('formSheet'), false); loadMine(); refreshQueue();
 };
 // Mobilier : enregistrer la fiche et l'envoyer tout de suite sur la plateforme

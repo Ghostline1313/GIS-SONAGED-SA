@@ -1,0 +1,6 @@
+-- Appliqué le 17/12/2026 sur Supabase « sig-sonaged » (migration web_corbeille_24h).
+-- Corbeille SN Collecte : un élément supprimé est déplacé dans web_corbeille (ligne complète en JSON),
+-- restaurable 24 h par la personne qui l'a supprimé, puis effacé définitivement
+-- (purge à chaque appel de web_delete_item, web_trash_list, web_restore_item).
+-- Fonctions : web_delete_item(token, kind, id), web_trash_list(token), web_restore_item(token, trash_id).
+-- Droits : un agent supprime ses propres données ; ADMIN1/2/3 peuvent supprimer toute donnée.
