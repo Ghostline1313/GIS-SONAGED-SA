@@ -1,6 +1,6 @@
 -- Appliqué le 17/12/2026 sur Supabase « sig-sonaged » (migrations web_reset_par_email, web_reset_password_statut_session).
 -- Mot de passe oublié par e-mail depuis SN Collecte, avec la table password_resets de la plateforme SIG SONAGED.
---  web_reset_create(email, ip)   : réservé à la fonction Edge collecte-mdp-oublie (service_role) ; lien 60 min, 3 par heure.
+--  web_reset_create(email, ip)   : réservé à la fonction Edge collecte-mdp-oublie (service_role) ; lien 15 min, 3 par heure, toute adresse e-mail du compte.
 --  web_reset_check(token)        : vérifie le lien à l'ouverture.
 --  web_reset_password(token, mdp): écrit le nouveau mot de passe (bcrypt, comme le plugin QGIS), met à jour le rôle
 --                                  PostgreSQL éventuel, invalide les autres liens et ferme les sessions ouvertes.
