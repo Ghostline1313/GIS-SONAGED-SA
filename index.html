@@ -118,7 +118,7 @@ h2{font-size:20px;margin:0 0 6px}
       <button class="kind mob" data-kind="mobilier"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M5 7h14l-1.5 13h-11zM3 7h18M9 7V4h6v3"/></svg><b>Mobilier urbain</b><span>Bac de rue, caisse polybenne, PP, PRN, PRC…</span></button>
     </div>
     <div class="queue hide" id="queueBox"><b id="queueTxt"></b><button class="btn" id="bSync">Envoyer</button></div>
-    <div class="card"><h2>Mes circuits</h2><ul class="list" id="myList"><li class="mut">Chargement…</li></ul></div>
+    <div class="card"><h2>Liste des données collectées</h2><ul class="list" id="myList"><li class="mut">Chargement…</li></ul></div>
   </div>
 </section>
 
@@ -634,7 +634,7 @@ function draw() {
       const pt = q.p || q, m = L.circleMarker([pt[1], pt[0]], {radius:10, color:'#fff', weight:2, fillColor:'#626160', fillOpacity:.9}).addTo(lineL);
       if (!q.id) { m.bindTooltip('Point déjà ajouté'); continue; }
       m.bindPopup('<div class="vinfo">Chargement…</div>', {maxWidth:300});
-      m.on('popupopen', async () => { const loc = await DB.get('queue', q.id); m.setPopupContent(loc ? infoHtml('mobilier', localInfo(loc)) : '<div class="vinfo"><b>Mobilier déjà envoyé</b><br>Retrouvez-le dans « Mes circuits ».</div>'); });
+      m.on('popupopen', async () => { const loc = await DB.get('queue', q.id); m.setPopupContent(loc ? infoHtml('mobilier', localInfo(loc)) : '<div class="vinfo"><b>Mobilier déjà envoyé</b><br>Retrouvez-le dans « Liste des données collectées ».</div>'); });
     }
     if (d.point) L.circleMarker([d.point[1], d.point[0]], {radius:12, color:'#fff', weight:3, fillColor:'#626160', fillOpacity:1}).bindTooltip('Mobilier').addTo(lineL);
     $('mPos').textContent = d.point ? (d.point[3] != null ? `GPS ± ${d.point[3]} m` : 'Placée sur la carte') : '—';
@@ -1168,7 +1168,7 @@ async function finishTrace() {
     return;
   } else {
     if (!d.segs.some(s => s.length >= 2)) { toast('Le tracé est vide : il faut au moins 2 points.'); return; }
-    if (!await confirmBox('Terminer le tracé ?', 'Le circuit sera ajouté à « Mes circuits ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
+    if (!await confirmBox('Terminer le tracé ?', 'Le circuit sera ajouté à « Liste des données collectées ». Vous remplirez ensuite sa fiche avec le bouton « Enregistrer ».')) return;
   }
   const keep = d.segs.map((s, i) => s.length >= 2 ? i : -1).filter(i => i >= 0);
   d.snap = keep.map(i => (d.snap || [])[i] || null); d.segs = keep.map(i => d.segs[i]);
@@ -1241,7 +1241,7 @@ function readForm() {
 }
 $('fClose').onclick = () => {
   show($('formSheet'), false);
-  if (!$('rec').classList.contains('hide') && S.draft?.kind === 'mobilier') toast('Fiche non remplie : le mobilier est gardé dans « Mes circuits » (à compléter).', 4500);
+  if (!$('rec').classList.contains('hide') && S.draft?.kind === 'mobilier') toast('Fiche non remplie : le mobilier est gardé dans « Liste des données collectées » (à compléter).', 4500);
 };
 // Contrôle et enregistre la fiche ; renvoie le relevé, ou null s'il manque des champs
 async function saveForm() {
