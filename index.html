@@ -484,7 +484,7 @@ function localInfo(x) {
   const f = x.form || {}, mob = x.kind === 'mobilier', pt = x.point || [];
   return {...f, name:mob ? (f.emplacement || f.mtype) : f.name, type:f.mtype, nb_photos:mob ? (x.photos || []).length : undefined, statut:stOf(x), longueur_m:mob ? null : lineLen(x),
           collecte_le:x.created, releve_le:x.created, nb_reperes:(x.pois || []).length,
-          position:mob ? (pt[3] != null ? {mode:'gps', precision_m:pt[3]} : {mode:'carte'}) : undefined,
+          xy:mob && pt.length >= 2 ? [pt[0], pt[1]] : undefined,
           trace:{mode:x.mode === 'man' ? 'manuel' : 'gps', duree_s:Math.round(x.elapsed || 0)}};
 }
 function infoHtml(kind, o) {
@@ -492,7 +492,7 @@ function infoHtml(kind, o) {
   const rows = kind === 'mobilier' ? [
     ['Type', o.sous_type || o.type], ['Emplacement', o.emplacement], ['État', o.etat], ['Statut', STATUT[o.statut] || o.statut],
     ['Région', o.region], ['Département', o.departement], ['Commune', o.commune],
-    ['Photo(s)', o.nb_photos], ['Position', pos.mode === 'gps' ? 'GPS' + (pos.precision_m != null ? ' (± ' + Math.round(pos.precision_m) + ' m)' : '') : pos.mode === 'carte' ? 'Posé sur la carte' : ''],
+    ['Photo(s)', o.nb_photos], ['Coordonnées XY', Array.isArray(o.xy) ? `X : ${(+o.xy[0]).toFixed(6)}\nY : ${(+o.xy[1]).toFixed(6)}` : ''],
     ['Relevé le', dtFr(o.releve_le)], ['Déployé le', dtFr(o.deploye_le)], ['Saisi par', o.saisi_par],
   ] : [
     ['Type', KIND(kind)], ['Statut', STATUT[o.statut] || o.statut], ['Longueur', o.longueur_m != null && o.longueur_m !== '' ? fmtLen(+o.longueur_m) : ''],
@@ -502,7 +502,7 @@ function infoHtml(kind, o) {
     ['Calé sur la voirie', t.calage === 'voirie_osm' ? 'Oui' : t.calage ? 'Non' : ''], ['Durée du relevé', dureeFr(t.duree_s)],
     ['Repères', o.nb_reperes], ['Relevé le', dtFr(o.collecte_le)], ['Déployé le', dtFr(o.deploye_le)], ['Saisi par', o.saisi_par],
   ];
-  const tr = rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('');
+  const tr = rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `<tr><th>${k}</th><td>${esc(v).replace(/\n/g, '<br>')}</td></tr>`).join('');
   return `<div class="vinfo"><h3>${esc(o.name || KIND(kind))}</h3>${o.code ? `<div class="cd">${esc(o.code)}</div>` : ''}<table>${tr}</table></div>`;
 }
 
@@ -531,7 +531,7 @@ async function openView(li) {
     // Fiche d'informations : données de la plateforme, de la liste ou de la fiche locale
     const ds = li.dataset, f = local?.form || {};
     const info = local ? localInfo(local)
-      : {code:r.code || ds.code, commune:ds.commune, statut:ds.statut, longueur_m:ds.len, deploye_le:ds.date, ...(r.infos || {}), sous_type:r.infos?.sous_type || (kind === 'mobilier' ? r.name : undefined), name:kind === 'mobilier' ? (r.infos?.emplacement || ds.name || r.name) : (r.name || ds.name), nb_reperes:(r.reperes || []).length};
+      : {code:r.code || ds.code, commune:ds.commune, statut:ds.statut, longueur_m:ds.len, deploye_le:ds.date, ...(r.infos || {}), sous_type:r.infos?.sous_type || (kind === 'mobilier' ? r.name : undefined), name:kind === 'mobilier' ? (r.infos?.emplacement || ds.name || r.name) : (r.name || ds.name), nb_reperes:(r.reperes || []).length, xy:r.geometry.type === 'Point' ? r.geometry.coordinates : undefined};
     // Zone de clic plus large que le trait, pour le doigt
     const hit = L.geoJSON(r.geometry, {style:{color:'#000', weight:24, opacity:0}, pointToLayer:(ft, ll) => L.circleMarker(ll, {radius:20, opacity:0, fillOpacity:0})}).addTo(vlayer);
     hit.bindPopup(infoHtml(kind, info), {maxWidth:300}); gl.bindPopup(infoHtml(kind, info), {maxWidth:300});
