@@ -99,6 +99,11 @@ h2{font-size:20px;margin:0 0 6px}
 .tag.bal{background:#f0f0ef;color:#454443}.tag.att{background:#fff4cf;color:#6b5200}
 .list .t{flex:1}.list .t b{display:block}.list .t small{color:var(--mut)}
 .list li.open{cursor:pointer}.list li.open::after{content:'›';font-size:26px;color:var(--mut);line-height:1}
+.vinfo{min-width:220px;max-width:280px;font:14px/1.35 Aller,Ubuntu,system-ui,sans-serif}
+.vinfo h3{margin:0 0 2px;font-size:16px;color:#467049}.vinfo .cd{color:#626160;font-size:12px;margin-bottom:6px}
+.vinfo table{width:100%;border-collapse:collapse}.vinfo th{text-align:left;font-weight:600;color:#626160;padding:3px 8px 3px 0;vertical-align:top;white-space:nowrap}.vinfo td{padding:3px 0;font-weight:600;color:#1b241c}
+.vinfo tr+tr th,.vinfo tr+tr td{border-top:1px solid #eef1ea}
+.leaflet-popup-content-wrapper{border-radius:12px;border-top:4px solid #aeca5f}
 #vmap{height:58vh;border-radius:14px;margin:10px 0;background:#dfe6e2}
 .draft{border:2px dashed var(--y)}
 </style>
@@ -466,9 +471,32 @@ async function loadMine() {
   });
   try {
     const mine = await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
-    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-sub="${esc(m.code)} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small></div></li>`));
+    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-code="${esc(m.code)}" data-commune="${esc(m.commune || '')}" data-statut="${esc(m.statut || '')}" data-len="${m.longueur_m ?? ''}" data-date="${esc(m.created_at || '')}" data-sub="${esc(m.code)} · ${m.longueur_m != null ? fmtLen(+m.longueur_m) : ''}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small></div></li>`));
   } catch (e) { if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : les circuits déjà déployés s\'afficheront au retour du réseau.</li>'); }
   $('myList').innerHTML = rows.length ? rows.join('') : '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
+}
+
+/* ----- Fiche d'informations au clic sur le tracé ----- */
+const STATUT = {deploye:'Déployé', a_valider:'En attente de validation', a_completer:'À compléter', enregistre:'Enregistré', a_envoyer:'En attente de réseau'};
+const dtFr = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleDateString('fr-FR', {day:'2-digit', month:'long', year:'numeric'}) + ' à ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}); };
+const dureeFr = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : s > 0 ? s + ' s' : '';
+function infoHtml(kind, o) {
+  const t = o.trace || {}, pos = o.position || {};
+  const rows = kind === 'mobilier' ? [
+    ['Type', o.sous_type || o.type], ['Emplacement', o.emplacement], ['État', o.etat], ['Statut', STATUT[o.statut] || o.statut],
+    ['Région', o.region], ['Département', o.departement], ['Commune', o.commune],
+    ['Position', pos.mode === 'gps' ? 'GPS' + (pos.precision_m != null ? ' (± ' + Math.round(pos.precision_m) + ' m)' : '') : pos.mode === 'carte' ? 'Posé sur la carte' : ''],
+    ['Relevé le', dtFr(o.releve_le)], ['Déployé le', dtFr(o.deploye_le)], ['Saisi par', o.saisi_par],
+  ] : [
+    ['Type', KIND(kind)], ['Statut', STATUT[o.statut] || o.statut], ['Longueur', o.longueur_m != null && o.longueur_m !== '' ? fmtLen(+o.longueur_m) : ''],
+    ['Région', o.region], ['Département', o.departement], ['Commune', o.commune],
+    ['Fréquence', o.frequence], ['Jours', Array.isArray(o.jours) ? o.jours.join(', ') : o.jours], ['Shift', o.shift], ['Rotation(s)', o.rotation],
+    ['Tracé', t.mode === 'gps' ? 'GPS' + (t.precision_moy_m != null ? ' (± ' + t.precision_moy_m + ' m)' : '') : t.mode === 'manuel' ? 'Manuel (sur la carte)' : ''],
+    ['Calé sur la voirie', t.calage === 'voirie_osm' ? 'Oui' : t.calage ? 'Non' : ''], ['Durée du relevé', dureeFr(t.duree_s)],
+    ['Repères', o.nb_reperes], ['Relevé le', dtFr(o.collecte_le)], ['Déployé le', dtFr(o.deploye_le)], ['Saisi par', o.saisi_par],
+  ];
+  const tr = rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('');
+  return `<div class="vinfo"><h3>${esc(o.name || KIND(kind))}</h3>${o.code ? `<div class="cd">${esc(o.code)}</div>` : ''}<table>${tr}</table></div>`;
 }
 
 /* ----- Voir le tracé d'un circuit envoyé ----- */
@@ -493,6 +521,15 @@ async function openView(li) {
     const col = kind === 'collecte' ? '#467049' : '#aeca5f';
     L.geoJSON(r.geometry, {style:{color:kind === 'collecte' ? '#fff' : '#38593b', weight:9, opacity:.9}}).addTo(vlayer);
     const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}, pointToLayer:(f, ll) => L.circleMarker(ll, {radius:11, color:'#fff', weight:3, fillColor:'#626160', fillOpacity:1})}).addTo(vlayer);
+    // Fiche d'informations : données de la plateforme, de la liste ou de la fiche locale
+    const ds = li.dataset, f = local?.form || {};
+    const info = local ? {...f, name:kind === 'mobilier' ? (f.emplacement || f.mtype) : f.name, type:f.mtype, statut:stOf(local), longueur_m:kind === 'mobilier' ? null : lineLen(local),
+                          collecte_le:local.created, releve_le:local.created, nb_reperes:(local.pois || []).length,
+                          trace:{mode:local.mode === 'man' ? 'manuel' : 'gps', duree_s:Math.round(local.elapsed || 0)}}
+      : {name:r.name || ds.name, code:r.code || ds.code, commune:ds.commune, statut:ds.statut, longueur_m:ds.len, deploye_le:ds.date, ...(r.infos || {}), nb_reperes:(r.reperes || []).length};
+    // Zone de clic plus large que le trait, pour le doigt
+    const hit = L.geoJSON(r.geometry, {style:{color:'#000', weight:24, opacity:0}, pointToLayer:(ft, ll) => L.circleMarker(ll, {radius:20, opacity:0, fillOpacity:0})}).addTo(vlayer);
+    hit.bindPopup(infoHtml(kind, info), {maxWidth:300}); gl.bindPopup(infoHtml(kind, info), {maxWidth:300});
     const g = r.geometry, lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
     startEnd(vlayer, lines);
     for (const p of r.reperes || []) L.circleMarker([p.lat, p.lon], {radius:8, color:'#fff', weight:3, fillColor:POI_COL[p.type] || '#333', fillOpacity:1}).bindTooltip(esc(p.nom || p.label || (p.type || 'Repère').replace(/_/g, ' '))).addTo(vlayer);
