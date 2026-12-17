@@ -251,8 +251,17 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 
 <div class="sheet hide" id="forgotSheet"><div>
   <h2>Mot de passe oublié</h2>
-  <p class="mut">Votre demande est transmise aux administrateurs SIG (DSI-SIG). Ils réinitialisent votre mot de passe et vous communiquent un mot de passe provisoire, à changer à la connexion suivante.</p>
-  <form id="fForgot">
+  <form id="fForgotMail">
+    <p class="mut">Saisissez l'adresse e-mail de votre compte SONAGED. Vous recevrez un lien pour choisir un nouveau mot de passe (valable 60 minutes).</p>
+    <label for="frMail">Adresse e-mail</label>
+    <input id="frMail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" required placeholder="prenom.nom@sonaged.sn">
+    <div class="err" id="frMailErr"></div>
+    <div class="okmsg hide" id="frMailOk"></div>
+    <div class="row" style="margin-top:16px"><button type="button" class="btn sec" id="frMailClose">Fermer</button><button class="btn" id="frMailSend">Recevoir le lien</button></div>
+    <button type="button" class="link" id="frToAdmin" style="margin-top:14px">Je n'ai pas accès à mon e-mail</button>
+  </form>
+  <form id="fForgot" class="hide">
+    <p class="mut">Votre demande est transmise aux administrateurs SIG (DSI-SIG). Ils réinitialisent votre mot de passe et vous communiquent un mot de passe provisoire, à changer à la connexion suivante.</p>
     <label for="frUser">Matricule</label>
     <input id="frUser" autocapitalize="characters" required placeholder="ex. 30094-23-SNG">
     <label for="frMsg">Message (téléphone, délégation…)</label>
@@ -284,6 +293,22 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
   <h2 id="vTitle"></h2><div class="mut" id="vSub"></div>
   <div id="vmap"></div>
   <button class="btn sec" id="vClose" style="width:100%">Fermer</button>
+</div></div>
+
+<div class="sheet hide" id="resetSheet"><div>
+  <h2>Choisir un nouveau mot de passe</h2>
+  <p class="mut" id="rsInfo">Vérification du lien…</p>
+  <form id="fReset" class="hide">
+    <input id="rsUser" autocomplete="username" hidden>
+    <label for="rsNew">Nouveau mot de passe</label>
+    <input id="rsNew" type="password" autocomplete="new-password" required minlength="8" maxlength="72">
+    <label for="rsNew2">Confirmer le nouveau mot de passe</label>
+    <input id="rsNew2" type="password" autocomplete="new-password" required minlength="8" maxlength="72">
+    <p class="mut" style="font-size:13px;margin:6px 0 0">Au moins 8 caractères, avec des lettres et des chiffres. Il servira aussi pour le plugin QGIS SONAGED REMONTE et la plateforme SIG SONAGED.</p>
+    <div class="err" id="rsErr"></div>
+    <button class="btn" id="rsSend" style="width:100%;margin-top:16px">Enregistrer le nouveau mot de passe</button>
+  </form>
+  <button type="button" class="btn sec hide" id="rsClose" style="width:100%;margin-top:12px">Retour à la connexion</button>
 </div></div>
 
 <div class="sheet hide" id="histSheet"><div>
@@ -410,8 +435,51 @@ $('fLogin').addEventListener('submit', async e => {
   finally { $('bLogin').disabled = false; }
 });
 /* ----- Mot de passe oublié ----- */
-$('bForgot').onclick = () => { $('frUser').value = $('lUser').value.trim(); $('frMsg').value = ''; $('frErr').textContent = ''; show($('frOk'), false); $('frSend').disabled = false; show($('forgotSheet')); };
-$('frClose').onclick = () => show($('forgotSheet'), false);
+$('bForgot').onclick = () => {
+  $('frUser').value = $('lUser').value.trim(); $('frMsg').value = ''; $('frErr').textContent = ''; show($('frOk'), false); $('frSend').disabled = false;
+  $('frMailErr').textContent = ''; show($('frMailOk'), false); $('frMailSend').disabled = false;
+  show($('fForgotMail')); show($('fForgot'), false); show($('forgotSheet'));
+};
+$('frClose').onclick = $('frMailClose').onclick = () => show($('forgotSheet'), false);
+$('frToAdmin').onclick = () => { show($('fForgotMail'), false); show($('fForgot')); };
+$('fForgotMail').addEventListener('submit', async e => {
+  e.preventDefault(); $('frMailErr').textContent = ''; show($('frMailOk'), false);
+  if (!navigator.onLine) { $('frMailErr').textContent = 'Pas de connexion internet. Réessayez quand le réseau revient.'; return; }
+  $('frMailSend').disabled = true;
+  try {
+    const r = await fetch(`${SB_URL}/functions/v1/collecte-mdp-oublie`, {method:'POST', headers:{'apikey':SB_KEY, 'Content-Type':'application/json'}, body:JSON.stringify({email:$('frMail').value.trim()})});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Erreur ' + r.status);
+    $('frMailOk').textContent = d.message; show($('frMailOk'));
+  } catch (err) { $('frMailErr').textContent = err.message === 'Failed to fetch' ? 'Pas de réseau. Réessayez.' : err.message; }
+  finally { setTimeout(() => $('frMailSend').disabled = false, 20000); }
+});
+
+/* ----- Lien reçu par e-mail : nouveau mot de passe ----- */
+const resetTok = new URLSearchParams(location.search).get('reset');
+function endReset() { history.replaceState(null, '', location.pathname); show($('resetSheet'), false); }
+async function openReset() {
+  show($('resetSheet')); show($('fReset'), false); show($('rsClose'), false); $('rsErr').textContent = '';
+  try {
+    const r = await rpc('web_reset_check', {p_token:resetTok});
+    $('rsInfo').textContent = `Compte : ${r.username}`; $('rsUser').value = r.username; show($('fReset')); $('rsNew').focus();
+  } catch (e) { $('rsInfo').textContent = e.message; show($('rsClose')); }
+}
+$('rsClose').onclick = () => { endReset(); if (!S.session) showScreen('login'); };
+$('fReset').addEventListener('submit', async e => {
+  e.preventDefault(); $('rsErr').textContent = '';
+  const n = $('rsNew').value;
+  if (n !== $('rsNew2').value) return $('rsErr').textContent = 'Les deux mots de passe ne sont pas identiques.';
+  if (n.length < 8 || !/[0-9]/.test(n) || !/[A-Za-z]/.test(n)) return $('rsErr').textContent = 'Au moins 8 caractères, avec des lettres et des chiffres.';
+  $('rsSend').disabled = true;
+  try {
+    const r = await rpc('web_reset_password', {p_token:resetTok, p_new:n});
+    endReset();
+    S.session = null; await DB.del('kv', 'session');        // les sessions ouvertes ont été fermées
+    showScreen('login'); $('lUser').value = r.username; $('lPass').value = '';
+    toast('Mot de passe changé. Connectez-vous avec votre nouveau mot de passe.', 6000);
+  } catch (err) { $('rsErr').textContent = err.message; $('rsSend').disabled = false; }
+});
 $('fForgot').addEventListener('submit', async e => {
   e.preventDefault(); $('frErr').textContent = '';
   if (!navigator.onLine) { $('frErr').textContent = 'Pas de connexion internet. Réessayez quand le réseau revient.'; return; }
@@ -1497,6 +1565,7 @@ function initAutoUpdate() {
   initAutoUpdate();
   S.session = await DB.get('kv', 'session');
   if (S.session && new Date(S.session.expires_at) < new Date()) { S.session = null; await DB.del('kv', 'session'); }
+  if (resetTok) { showScreen('login'); return openReset(); }
   if (!S.session) return showScreen('login');
   await goHome(); sync(); loadCommunes();
   if (navigator.onLine) rpc('web_me', {p_token:S.session.token}).then(me => { Object.assign(S.session, me); DB.set('kv', 'session', S.session); if (!$('home').classList.contains('hide')) goHome(); }).catch(() => {});
