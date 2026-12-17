@@ -1,10 +1,10 @@
 // Service worker : garde l'application et les fonds de carte déjà vus disponibles hors connexion.
-const APP = 'collecte-app-v24';
+const APP = 'collecte-app-v25';
 const TILES = 'collecte-tiles-v1';
 const MAX_TILES = 3000;
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
-  './img/logo-sonaged.png', './img/logo-sonaged-blanc.png', './img/symbole-blanc.png',
+  './img/logo-sonaged.png', './img/logo-sonaged-blanc.png', './img/embleme-pastille.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
 ];
