@@ -1,5 +1,5 @@
 // Service worker : garde l'application et les fonds de carte déjà vus disponibles hors connexion.
-const APP = 'collecte-app-v36';
+const APP = 'collecte-app-v37';
 const TILES = 'collecte-tiles-v1';
 const MAX_TILES = 3000;
 const SHELL = [
@@ -39,13 +39,41 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Application : réseau d'abord (pour les mises à jour), cache si hors ligne.
-  // Les fichiers de l'appli sont revalidés auprès du serveur à chaque fois (pas de cache HTTP de 10 min).
-  const net = url.origin === location.origin ? fetch(new Request(req, {cache: 'no-cache'})) : fetch(req);
-  e.respondWith(net.then(res => {
-    if (res.ok && (url.origin === location.origin || url.hostname === 'cdnjs.cloudflare.com' || url.hostname.includes('fonts.g'))) {
-      const copy = res.clone(); caches.open(APP).then(c => c.put(req, copy));
-    }
-    return res;
-  }).catch(() => caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
+  // Bibliothèques versionnées (Leaflet, polices) : cache d'abord, mise à jour en arrière-plan
+  if (url.hostname === 'cdnjs.cloudflare.com' || url.hostname.startsWith('fonts.g')) {
+    e.respondWith(caches.open(APP).then(async c => {
+      const hit = await c.match(req);
+      const net = fetch(req).then(res => { if (res.ok || res.type === 'opaque') c.put(req, res.clone()); return res; });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net.catch(() => Response.error());
+    }));
+    return;
+  }
+
+  // Autres sites : réseau seulement
+  if (url.origin !== location.origin) return;
+
+  // Application : réseau d'abord pour les mises à jour, mais pas plus de 3 s d'attente :
+  // au-delà, la version en cache s'affiche et la nouvelle est signalée dès qu'elle arrive.
+  e.respondWith((async () => {
+    const c = await caches.open(APP);
+    const key = req.mode === 'navigate' ? './index.html' : req;
+    const cached = await c.match(req, {ignoreSearch: req.mode === 'navigate'}) || (req.mode === 'navigate' ? await c.match('./index.html') : null);
+    const net = fetch(new Request(req, {cache: 'no-cache'})).then(res => {
+      if (res.ok) c.put(key, res.clone());
+      return res;
+    });
+    if (!cached) return net.catch(() => Response.error());
+    let late = false;
+    const timer = new Promise(r => setTimeout(() => { late = true; r(null); }, 3000));
+    const res = await Promise.race([net.catch(() => null), timer]);
+    if (res && res.ok) return res;
+    if (late && req.mode === 'navigate') e.waitUntil(net.then(async fresh => {
+      if (!fresh.ok) return;
+      const a = cached.headers.get('etag') || cached.headers.get('last-modified'), b = fresh.headers.get('etag') || fresh.headers.get('last-modified');
+      if (a && b && a === b) return;
+      for (const cl of await self.clients.matchAll({type: 'window'})) cl.postMessage('nouvelle-version');
+    }).catch(() => {}));
+    return cached;
+  })());
 });

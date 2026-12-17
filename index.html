@@ -9,7 +9,7 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 html{color-scheme:light}
@@ -88,6 +88,11 @@ h2{font-size:20px;margin:0 0 6px}
 .kind b{font-size:18px;line-height:1.15}.kind span{font-size:13px;opacity:.9}
 .kind.col{background:var(--g)}.kind.bal{background:var(--gc);color:var(--gci)}.kind.bal svg{stroke:var(--gci)}.kind.mob{background:var(--gris);grid-column:1/-1;min-height:96px}
 .kind{box-shadow:0 2px 0 rgba(0,0,0,.08)}.kind:active{transform:translateY(1px)}
+button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.btn,.ibtn,.kind,.list li.open{transition:transform .08s,filter .08s,background-color .12s}
+.btn:active,.ibtn:active{transform:scale(.96);filter:brightness(.9)}.kind:active{filter:brightness(.93)}
+.list li.open:active{background:var(--gl)}
+.btn:disabled{opacity:.6;cursor:progress}
 .kind svg{margin-bottom:auto}
 .queue{display:flex;align-items:center;gap:12px;background:#fff4cf;color:#3a2c00;border-radius:14px;padding:12px 14px;margin-bottom:14px}
 .queue b{flex:1}
@@ -363,7 +368,9 @@ const DB = (() => {
 /* ================= API Supabase ================= */
 class ApiError extends Error {}
 async function rpc(fn, args) {
-  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers:{'apikey':SB_KEY, 'Content-Type':'application/json'}, body:JSON.stringify(args)});
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+  let r; try { r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers:{'apikey':SB_KEY, 'Content-Type':'application/json'}, body:JSON.stringify(args), signal:ac.signal}); }
+  catch (e) { throw new ApiError(e.name === 'AbortError' ? 'Réseau trop lent : réessayez.' : 'Pas de réseau.'); } finally { clearTimeout(tm); }
   const txt = await r.text(); let data = null; try { data = txt ? JSON.parse(txt) : null; } catch {}
   if (!r.ok) {
     const msg = data?.message || txt || ('Erreur ' + r.status);
@@ -472,7 +479,14 @@ async function refreshQueue() {
   return q;
 }
 const KIND = k => k === 'collecte' ? 'Collecte' : k === 'mobilier' ? 'Mobilier urbain' : 'Balayage';
-async function loadMine() {
+let mineBusy = null, mineAgain = false;
+function loadMine() {
+  if (mineBusy) { mineAgain = true; return mineBusy; }
+  mineBusy = (async () => { try { do { mineAgain = false; await loadMineOnce(); } while (mineAgain); } finally { mineBusy = null; } })();
+  return mineBusy;
+}
+function setMine(html) { const el = $('myList'); if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } }
+async function loadMineOnce() {
   await purgeLocalTrash();
   const q = (await DB.all('queue')).sort((a, b) => b.created - a.created);
   let rows = q.map(x => {
@@ -483,11 +497,21 @@ async function loadMine() {
       : '';
     return `<li class="open" tabindex="0" data-local="${esc(x.id)}">${tag}<div class="t"><b>${esc(nm)}</b><small>${KIND(x.kind)} · ${x.kind === 'mobilier' ? (x.photos || []).length + ' photo(s)' : fmtLen(lineLen(x)) + ' · ' + x.pois.length + ' repère(s)'}${st === 'a_envoyer' ? ' · en attente de réseau' : ''}</small></div><button type="button" class="ibtn" data-act="del" aria-label="Supprimer" title="Supprimer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><div class="acts">${acts}</div></li>`;
   });
+  const srvRow = m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-code="${esc(m.code)}" data-commune="${esc(m.commune || '')}" data-statut="${esc(m.statut || '')}" data-len="${m.longueur_m ?? ''}" data-date="${esc(m.created_at || '')}" data-sub="${esc(m.code)}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : (m.commune ? ' · ' + esc(m.commune) : '')}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small></div><button type="button" class="ibtn" data-act="del" aria-label="Supprimer" title="Supprimer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></li>`;
+  const empty = '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
+  // Affichage immédiat avec la dernière liste connue, puis mise à jour depuis le serveur
+  const last = (await DB.get('kv', 'mine:' + S.session.username)) || null;
+  if (last) setMine(rows.concat(last.map(srvRow)).join('') || empty);
+  else if (rows.length) setMine(rows.join('') + '<li class="mut">Chargement des données envoyées…</li>');
   try {
     const mine = await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
-    rows = rows.concat(mine.map(m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-code="${esc(m.code)}" data-commune="${esc(m.commune || '')}" data-statut="${esc(m.statut || '')}" data-len="${m.longueur_m ?? ''}" data-date="${esc(m.created_at || '')}" data-sub="${esc(m.code)}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : (m.commune ? ' · ' + esc(m.commune) : '')}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small></div><button type="button" class="ibtn" data-act="del" aria-label="Supprimer" title="Supprimer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></li>`));
-  } catch (e) { if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : les circuits déjà déployés s\'afficheront au retour du réseau.</li>'); }
-  $('myList').innerHTML = rows.length ? rows.join('') : '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
+    DB.set('kv', 'mine:' + S.session.username, mine);
+    rows = rows.concat(mine.map(srvRow));
+  } catch (e) {
+    if (last) rows = rows.concat(last.map(srvRow));
+    if (!navigator.onLine) rows.push('<li class="mut">Hors ligne : liste des données envoyées de la dernière connexion.</li>');
+  }
+  setMine(rows.length ? rows.join('') : empty);
 }
 
 /* ----- Suppression et historique (corbeille 24 h) ----- */
@@ -513,7 +537,7 @@ async function deleteItem(li) {
       await DB.set('kv', 'corbeille', all); await DB.del('queue', x.id);
     } else {
       if (!navigator.onLine) return toast('Pas de réseau : la suppression d\'un élément déjà envoyé demande une connexion.', 5000);
-      await rpc('web_delete_item', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
+      await rpc('web_delete_item', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id}); GEOM.delete(li.dataset.kind + ':' + li.dataset.id);
     }
     toast('Supprimé. Vous pouvez le restaurer depuis l\'Historique pendant 24 h.', 5000);
   } catch (e) { toast(e.message, 5000); }
@@ -592,6 +616,11 @@ function infoHtml(kind, o) {
 
 /* ----- Voir le tracé d'un circuit envoyé ----- */
 let vmap, vlayer;
+const GEOM = new Map();
+async function geomOf(kind, id) {
+  const k = kind + ':' + id; if (GEOM.has(k)) return GEOM.get(k);
+  const r = await rpc('web_route_geom', {p_token:S.session.token, p_kind:kind, p_id:id}); GEOM.set(k, r); return r;
+}
 async function openView(li) {
   let local = null;
   if (li.dataset.local) { local = await DB.get('queue', li.dataset.local); if (!local) return; }
@@ -606,7 +635,7 @@ async function openView(li) {
   vlayer.clearLayers(); setTimeout(() => vmap.invalidateSize(), 60);
   try {
     const r = local ? {geometry:local.kind === 'mobilier' ? {type:'Point', coordinates:[local.point[0], local.point[1]]} : {type:'MultiLineString', coordinates:geomSegs(local)}, reperes:local.pois}
-                    : await rpc('web_route_geom', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id});
+                    : await geomOf(li.dataset.kind, +li.dataset.id);
     const kind = local ? local.kind : li.dataset.kind;
     if (!r) { toast('Tracé introuvable'); return; }
     const col = kind === 'collecte' ? '#467049' : '#aeca5f';
@@ -1449,6 +1478,7 @@ async function checkUpdate() {
   } catch {}
 }
 function initAutoUpdate() {
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'nouvelle-version') { updPending = true; applyUpdate(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:')
     navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).catch(() => {});
   checkUpdate();
