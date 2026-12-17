@@ -487,12 +487,24 @@ function localInfo(x) {
           xy:mob && pt.length >= 2 ? [pt[0], pt[1]] : undefined,
           trace:{mode:x.mode === 'man' ? 'manuel' : 'gps', duree_s:Math.round(x.elapsed || 0)}};
 }
+// WGS84 → UTM zone 28N (EPSG:32628)
+function utm28(lon, lat) {
+  const a = 6378137, f = 1 / 298.257223563, k0 = .9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2), rad = Math.PI / 180;
+  const phi = lat * rad, lam = (lon - (-15)) * rad, s = Math.sin(phi), c = Math.cos(phi), t = Math.tan(phi);
+  const N = a / Math.sqrt(1 - e2 * s * s), T = t * t, C = ep2 * c * c, A = c * lam;
+  const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi)
+          + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+  const E = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+  const Nn = k0 * (M + N * t * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720));
+  return [E, Nn];
+}
 function infoHtml(kind, o) {
   const t = o.trace || {}, pos = o.position || {};
   const rows = kind === 'mobilier' ? [
     ['Type', o.sous_type || o.type], ['Emplacement', o.emplacement], ['État', o.etat], ['Statut', STATUT[o.statut] || o.statut],
     ['Région', o.region], ['Département', o.departement], ['Commune', o.commune],
     ['Photo(s)', o.nb_photos], ['Coordonnées', Array.isArray(o.xy) ? `X : ${(+o.xy[0]).toFixed(6)}\nY : ${(+o.xy[1]).toFixed(6)}` : ''],
+    ['UTM 28N', Array.isArray(o.xy) ? (u => `X : ${u[0].toFixed(2)} m\nY : ${u[1].toFixed(2)} m`)(utm28(+o.xy[0], +o.xy[1])) : ''],
     ['Relevé le', dtFr(o.releve_le)], ['Déployé le', dtFr(o.deploye_le)], ['Saisi par', o.saisi_par],
   ] : [
     ['Type', KIND(kind)], ['Statut', STATUT[o.statut] || o.statut], ['Longueur', o.longueur_m != null && o.longueur_m !== '' ? fmtLen(+o.longueur_m) : ''],
