@@ -479,7 +479,7 @@ async function refreshQueue() {
   return q;
 }
 const KIND = k => k === 'collecte' ? 'Collecte' : k === 'mobilier' ? 'Mobilier urbain' : 'Balayage';
-let mineBusy = null, mineAgain = false;
+let mineBusy = null, mineAgain = false, mineAt = 0, mineForce = false;
 function loadMine() {
   if (mineBusy) { mineAgain = true; return mineBusy; }
   mineBusy = (async () => { try { do { mineAgain = false; await loadMineOnce(); } while (mineAgain); } finally { mineBusy = null; } })();
@@ -504,8 +504,11 @@ async function loadMineOnce() {
   if (last) setMine(rows.concat(last.map(srvRow)).join('') || empty);
   else if (rows.length) setMine(rows.join('') + '<li class="mut">Chargement des données envoyées…</li>');
   try {
-    const mine = await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
-    DB.set('kv', 'mine:' + S.session.username, mine);
+    // Plusieurs rafraîchissements rapprochés (démarrage, envoi) : une seule requête toutes les 5 s
+    const fresh = !mineForce && last && Date.now() - mineAt < 5000;
+    mineForce = false;
+    const mine = fresh ? last : await rpc('web_my_routes', {p_token:S.session.token, p_limit:50});
+    if (!fresh) { mineAt = Date.now(); DB.set('kv', 'mine:' + S.session.username, mine); }
     rows = rows.concat(mine.map(srvRow));
   } catch (e) {
     if (last) rows = rows.concat(last.map(srvRow));
@@ -539,7 +542,7 @@ async function deleteItem(li) {
       if (!navigator.onLine) return toast('Pas de réseau : la suppression d\'un élément déjà envoyé demande une connexion.', 5000);
       await rpc('web_delete_item', {p_token:S.session.token, p_kind:li.dataset.kind, p_id:+li.dataset.id}); GEOM.delete(li.dataset.kind + ':' + li.dataset.id);
     }
-    toast('Supprimé. Vous pouvez le restaurer depuis l\'Historique pendant 24 h.', 5000);
+    toast('Supprimé. Vous pouvez le restaurer depuis l\'Historique pendant 24 h.', 5000); mineForce = true;
   } catch (e) { toast(e.message, 5000); }
   loadMine(); refreshQueue();
 }
@@ -567,7 +570,7 @@ $('histList').addEventListener('click', async e => {
       if (!t) throw new Error('Élément introuvable ou délai de 24 h dépassé');
       await DB.set('queue', t.item.id, t.item); await DB.set('kv', 'corbeille', all.filter(x => x.tid !== tid));
     } else await rpc('web_restore_item', {p_token:S.session.token, p_trash_id:+tid.slice(1)});
-    toast('Restauré : l\'élément est de retour dans la liste.', 4000);
+    toast('Restauré : l\'élément est de retour dans la liste.', 4000); mineForce = true;
   } catch (err) { toast(err.message, 5000); }
   openHistory(); loadMine(); refreshQueue();
 });
@@ -1411,7 +1414,7 @@ async function sync() {
             p_client_uuid:item.id, p_project_id:f.project_id});
           await DB.del('queue', item.id);
           for (const id of item.photos || []) await DB.del('photos', id);
-          ok++; toast(`Mobilier « ${f.emplacement || f.mtype} » déployé sur la plateforme : code ${r.code}`, 5000);
+          ok++; mineForce = true; toast(`Mobilier « ${f.emplacement || f.mtype} » déployé sur la plateforme : code ${r.code}`, 5000);
           continue;
         }
         for (const p of item.pois) for (const id of p.photos) if (!item.uploaded[id]) {
@@ -1433,7 +1436,7 @@ async function sync() {
         const r = await rpc('web_submit_route', {p_token:S.session.token, p_kind:item.kind, p_name:item.form.name, p_commune:item.form.commune, p_geojson:geo, p_attributes:attrs, p_client_uuid:item.id, p_project_id:item.form.project_id});
         await DB.del('queue', item.id);
         for (const p of item.pois) for (const id of p.photos) await DB.del('photos', id);
-        ok++; toast(`Circuit « ${item.form.name} » déployé sur la plateforme : code ${r.code}`, 5000);
+        ok++; mineForce = true; toast(`Circuit « ${item.form.name} » déployé sur la plateforme : code ${r.code}`, 5000);
       } catch (e) { fail = e.message; if (!S.session) break; }
     }
   } finally {
