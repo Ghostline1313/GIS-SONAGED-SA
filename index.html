@@ -480,12 +480,19 @@ async function loadMine() {
 const STATUT = {deploye:'Déployé', a_valider:'En attente de validation', a_completer:'À compléter', enregistre:'Enregistré', a_envoyer:'En attente de réseau'};
 const dtFr = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleDateString('fr-FR', {day:'2-digit', month:'long', year:'numeric'}) + ' à ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}); };
 const dureeFr = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : s > 0 ? s + ' s' : '';
+function localInfo(x) {
+  const f = x.form || {}, mob = x.kind === 'mobilier', pt = x.point || [];
+  return {...f, name:mob ? (f.emplacement || f.mtype) : f.name, type:f.mtype, nb_photos:mob ? (x.photos || []).length : undefined, statut:stOf(x), longueur_m:mob ? null : lineLen(x),
+          collecte_le:x.created, releve_le:x.created, nb_reperes:(x.pois || []).length,
+          position:mob ? (pt[3] != null ? {mode:'gps', precision_m:pt[3]} : {mode:'carte'}) : undefined,
+          trace:{mode:x.mode === 'man' ? 'manuel' : 'gps', duree_s:Math.round(x.elapsed || 0)}};
+}
 function infoHtml(kind, o) {
   const t = o.trace || {}, pos = o.position || {};
   const rows = kind === 'mobilier' ? [
     ['Type', o.sous_type || o.type], ['Emplacement', o.emplacement], ['État', o.etat], ['Statut', STATUT[o.statut] || o.statut],
     ['Région', o.region], ['Département', o.departement], ['Commune', o.commune],
-    ['Position', pos.mode === 'gps' ? 'GPS' + (pos.precision_m != null ? ' (± ' + Math.round(pos.precision_m) + ' m)' : '') : pos.mode === 'carte' ? 'Posé sur la carte' : ''],
+    ['Photo(s)', o.nb_photos], ['Position', pos.mode === 'gps' ? 'GPS' + (pos.precision_m != null ? ' (± ' + Math.round(pos.precision_m) + ' m)' : '') : pos.mode === 'carte' ? 'Posé sur la carte' : ''],
     ['Relevé le', dtFr(o.releve_le)], ['Déployé le', dtFr(o.deploye_le)], ['Saisi par', o.saisi_par],
   ] : [
     ['Type', KIND(kind)], ['Statut', STATUT[o.statut] || o.statut], ['Longueur', o.longueur_m != null && o.longueur_m !== '' ? fmtLen(+o.longueur_m) : ''],
@@ -523,9 +530,7 @@ async function openView(li) {
     const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}, pointToLayer:(f, ll) => L.circleMarker(ll, {radius:11, color:'#fff', weight:3, fillColor:'#626160', fillOpacity:1})}).addTo(vlayer);
     // Fiche d'informations : données de la plateforme, de la liste ou de la fiche locale
     const ds = li.dataset, f = local?.form || {};
-    const info = local ? {...f, name:kind === 'mobilier' ? (f.emplacement || f.mtype) : f.name, type:f.mtype, statut:stOf(local), longueur_m:kind === 'mobilier' ? null : lineLen(local),
-                          collecte_le:local.created, releve_le:local.created, nb_reperes:(local.pois || []).length,
-                          trace:{mode:local.mode === 'man' ? 'manuel' : 'gps', duree_s:Math.round(local.elapsed || 0)}}
+    const info = local ? localInfo(local)
       : {name:r.name || ds.name, code:r.code || ds.code, commune:ds.commune, statut:ds.statut, longueur_m:ds.len, deploye_le:ds.date, ...(r.infos || {}), nb_reperes:(r.reperes || []).length};
     // Zone de clic plus large que le trait, pour le doigt
     const hit = L.geoJSON(r.geometry, {style:{color:'#000', weight:24, opacity:0}, pointToLayer:(ft, ll) => L.circleMarker(ll, {radius:20, opacity:0, fillOpacity:0})}).addTo(vlayer);
@@ -612,7 +617,12 @@ function draw() {
   const d = S.draft; if (!d || !map) return;
   lineL.clearLayers(); poiL.clearLayers();
   if (d.kind === 'mobilier') {
-    for (const q of S.mobDone || []) L.circleMarker([q[1], q[0]], {radius:8, color:'#fff', weight:2, fillColor:'#6b7f73', fillOpacity:.9}).bindTooltip('Point déjà ajouté').addTo(lineL);
+    for (const q of S.mobDone || []) {
+      const pt = q.p || q, m = L.circleMarker([pt[1], pt[0]], {radius:10, color:'#fff', weight:2, fillColor:'#626160', fillOpacity:.9}).addTo(lineL);
+      if (!q.id) { m.bindTooltip('Point déjà ajouté'); continue; }
+      m.bindPopup('<div class="vinfo">Chargement…</div>', {maxWidth:300});
+      m.on('popupopen', async () => { const loc = await DB.get('queue', q.id); m.setPopupContent(loc ? infoHtml('mobilier', localInfo(loc)) : '<div class="vinfo"><b>Mobilier déjà envoyé</b><br>Retrouvez-le dans « Mes circuits ».</div>'); });
+    }
     if (d.point) L.circleMarker([d.point[1], d.point[0]], {radius:12, color:'#fff', weight:3, fillColor:'#626160', fillOpacity:1}).bindTooltip('Mobilier').addTo(lineL);
     $('mPos').textContent = d.point ? (d.point[3] != null ? `GPS ± ${d.point[3]} m` : 'Placée sur la carte') : '—';
     $('mPh').textContent = (d.photos || []).length; return;
@@ -1139,7 +1149,7 @@ async function finishTrace() {
     // Après « Enregistrer », l'écran reste prêt pour le mobilier suivant.
     d.state = 'done'; d.status = 'a_completer';
     await DB.set('queue', d.id, d);
-    S.mobCount = (S.mobCount || 0) + 1; (S.mobDone = S.mobDone || []).push(d.point);
+    S.mobCount = (S.mobCount || 0) + 1; (S.mobDone = S.mobDone || []).push({p:d.point, id:d.id});
     S.draft = S.drafts.mobilier = newDraft('mobilier'); await DB.set('kv', dkey('mobilier'), S.draft);
     draw(); await openForm(d.id);
     return;
