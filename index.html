@@ -153,7 +153,7 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
 </style>
 <section id="rec" class="hide">
-  <div class="top"><button class="btn sec" id="bBack" style="min-height:40px;padding:0 12px" aria-label="Retour à l'accueil">←</button><div><b id="rTitle">Nouveau circuit</b><small id="rSub"></small></div><div class="sp"></div><span class="net" id="net2">En ligne</span></div>
+  <div class="top"><button class="btn sec back" id="bBack" aria-label="Retour à l'accueil" title="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button><div><b id="rTitle">Nouveau circuit</b><small id="rSub"></small></div><div class="sp"></div><span class="net" id="net2">En ligne</span></div>
   <div class="mapbox">
     <div id="map"></div>
     <div class="hud"><span class="pill" id="pAcc">GPS : recherche…</span><span class="pill hide" id="pState"></span><button type="button" class="pill ok hide" id="pSnap" title="Caler le tracé sur la route OSM la plus proche" aria-label="Activer ou désactiver le calage sur la route">🛣 Calé sur la route</button><span class="pill bad hide" id="pBg" style="font-size:12px"></span><span class="pill bad hide" id="pWeak" style="flex-basis:100%;border-radius:12px;font-weight:600"></span></div>
@@ -223,7 +223,7 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 #anaNav .row a.btn{text-decoration:none}
 </style>
 <section id="ana" class="hide">
-  <div class="top"><button class="btn sec" id="anaBack" style="min-height:40px;padding:0 12px" aria-label="Retour à l'accueil">←</button><div><b>Analyse du dispositif en place</b><small id="anaSub"></small></div></div>
+  <div class="top"><button class="btn sec back" id="anaBack" aria-label="Retour à l'accueil" title="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button><div><b>Analyse du dispositif en place</b><small id="anaSub"></small></div></div>
   <div class="mapbox">
     <div id="anaMap"></div><div id="anaBar" aria-hidden="true"></div>
     <div class="fab" style="bottom:22px"><button id="anaLayer" aria-label="Changer de fond de carte">Sat</button><button id="anaCenter" title="Voir toute la zone" aria-label="Voir toute la zone analysée">◎</button></div>
@@ -258,6 +258,12 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 <style>
 .sheet{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
 .sheet>div{width:100%;max-width:640px;max-height:92vh;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px)}
+.xbtn{position:sticky;top:0;float:right;z-index:1100;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-6px -4px 4px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--r);cursor:pointer;transition:transform .08s}
+.xbtn:active{transform:scale(.94)}.xbtn:hover{background:#fdecea}.xbtn:focus-visible{outline:3px solid var(--gc);outline-offset:2px}
+.sheet h2{min-height:42px}#viewSheet #vmap{clear:both}
+.btn.back{flex:none;width:48px;min-height:44px;padding:0;color:var(--r)}
+.leaflet-container a.leaflet-popup-close-button{width:36px;height:36px;font:700 24px/34px Ubuntu,system-ui,sans-serif;color:var(--r)}
+.vinfo h3{padding-right:20px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
@@ -271,16 +277,18 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 .dl{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.dl:first-child{border-top:0}.dl>div{flex:1}.dl p{margin:2px 0 0}.dl .btn{min-height:42px;flex:none}
 </style>
 <div class="sheet hide" id="poiSheet"><div>
+  <button type="button" class="xbtn" id="poiCancel" aria-label="Fermer" title="Fermer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
   <h2>Ajouter un repère</h2>
   <p class="mut">Il est placé à votre position actuelle (ou au centre de la carte en tracé à la main).</p>
   <label for="poiLabel">Nom du repère</label>
   <input id="poiLabel" maxlength="120" placeholder="ex. Point de regroupement marché, carrefour…">
   <label for="poiNote">Observation</label>
   <textarea id="poiNote" placeholder="Facultatif"></textarea>
-  <div class="row" style="margin-top:16px"><button class="btn sec" id="poiCancel">Annuler</button><button class="btn" id="poiOk">Ajouter le repère</button></div>
+  <div class="row" style="margin-top:16px"><button class="btn" id="poiOk">Ajouter le repère</button></div>
 </div></div>
 
 <div class="sheet hide" id="formSheet"><div>
+  <button type="button" class="xbtn" id="fClose" aria-label="Fermer" title="Fermer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
   <h2 id="fTitle">Fiche du circuit</h2>
   <div class="sum"><span>Longueur <b id="fLen"></b></span><span>Durée <b id="fDur"></b></span><span>Repères <b id="fPoi"></b></span></div>
   <table class="ftab">
@@ -298,7 +306,7 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
     <tr class="cOnly"><th><label for="fShift">Shift *</label></th><td><select id="fShift"><option value="">—</option><option>Matin</option><option>Après-midi</option><option>Soir</option><option>Nuit</option><option>Journée continue</option></select></td></tr>
   </table>
   <div class="err" id="fErr"></div>
-  <div class="row" style="margin-top:16px"><button class="btn sec" id="fClose">Fermer</button><button class="btn" id="fSave">Enregistrer</button></div>
+  <div class="row" style="margin-top:16px"><button class="btn" id="fSave">Enregistrer</button></div>
   <button class="btn" id="fSaveDeploy" style="width:100%;margin-top:8px;background:var(--g2)">⬆ Enregistrer et déployer</button>
   <button class="btn sec" id="fDelete" style="width:100%;margin-top:10px;color:var(--r)">Supprimer ce circuit</button>
 </div></div>
@@ -319,6 +327,7 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 </style>
 
 <div class="sheet hide" id="forgotSheet"><div>
+  <button type="button" class="xbtn" id="frClose" aria-label="Fermer" title="Fermer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
   <h2>Mot de passe oublié</h2>
   <form id="fForgotMail">
     <p class="mut">Saisissez l'adresse e-mail enregistrée sur votre compte (professionnelle ou personnelle). Vous recevrez un lien pour choisir un nouveau mot de passe, valable 15 minutes.</p>
@@ -326,7 +335,7 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
     <input id="frMail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" required placeholder="ex. prenom.nom@sonaged.sn ou @gmail.com">
     <div class="err" id="frMailErr"></div>
     <div class="okmsg hide" id="frMailOk"></div>
-    <div class="row" style="margin-top:16px"><button type="button" class="btn sec" id="frMailClose">Fermer</button><button class="btn" id="frMailSend">Recevoir le lien</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn" id="frMailSend">Recevoir le lien</button></div>
     <button type="button" class="link" id="frToAdmin" style="margin-top:14px">Je n'ai pas accès à mon e-mail</button>
   </form>
   <form id="fForgot" class="hide">
@@ -337,11 +346,12 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
     <textarea id="frMsg" maxlength="400" placeholder="Facultatif : comment vous joindre"></textarea>
     <div class="err" id="frErr"></div>
     <div class="okmsg hide" id="frOk">Demande envoyée. Un administrateur SIG va réinitialiser votre mot de passe.</div>
-    <div class="row" style="margin-top:16px"><button type="button" class="btn sec" id="frClose">Fermer</button><button class="btn" id="frSend">Envoyer la demande</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn" id="frSend">Envoyer la demande</button></div>
   </form>
 </div></div>
 
 <div class="sheet hide" id="pwSheet"><div>
+  <button type="button" class="xbtn" id="pwLater" aria-label="Fermer" title="Fermer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
   <h2>Changer votre mot de passe</h2>
   <p class="mut" id="pwInfo">Pour votre première connexion, choisissez un mot de passe personnel. Il servira aussi pour le plugin QGIS et la plateforme SIG SONAGED.</p>
   <form id="fPw">
@@ -354,14 +364,14 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
     <input id="pwNew2" type="password" autocomplete="new-password" required>
     <p class="mut">Au moins 8 caractères, avec des lettres et des chiffres.</p>
     <div class="err" id="pwErr"></div>
-    <div class="row" style="margin-top:12px"><button type="button" class="btn sec" id="pwLater">Plus tard</button><button class="btn" id="pwSave">Enregistrer</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="pwSave">Enregistrer</button></div>
   </form>
 </div></div>
 
 <div class="sheet hide" id="viewSheet"><div>
+  <button type="button" class="xbtn" id="vClose" aria-label="Fermer" title="Fermer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
   <h2 id="vTitle"></h2><div class="mut" id="vSub"></div>
   <div id="vmap"></div>
-  <button class="btn sec" id="vClose" style="width:100%">Fermer</button>
 </div></div>
 
 <div class="sheet hide" id="resetSheet"><div>
@@ -381,10 +391,10 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 </div></div>
 
 <div class="sheet hide" id="histSheet"><div>
+  <button type="button" class="xbtn" id="hClose" aria-label="Fermer" title="Fermer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
   <h2>Historique des suppressions</h2>
   <p class="mut" style="margin-top:0">Les données supprimées restent ici 24 h. Vous pouvez les restaurer avant qu'elles soient effacées définitivement.</p>
   <ul class="list" id="histList"><li class="mut">Chargement…</li></ul>
-  <button class="btn sec" id="hClose" style="width:100%;margin-top:10px">Fermer</button>
 </div></div>
 
 <div class="sheet hide" id="confirmSheet"><div>
@@ -509,7 +519,7 @@ $('bForgot').onclick = () => {
   $('frMailErr').textContent = ''; show($('frMailOk'), false); $('frMailSend').disabled = false;
   show($('fForgotMail')); show($('fForgot'), false); show($('forgotSheet'));
 };
-$('frClose').onclick = $('frMailClose').onclick = () => show($('forgotSheet'), false);
+$('frClose').onclick = () => show($('forgotSheet'), false);
 $('frToAdmin').onclick = () => { show($('fForgotMail'), false); show($('fForgot')); };
 $('fForgotMail').addEventListener('submit', async e => {
   e.preventDefault(); $('frMailErr').textContent = ''; show($('frMailOk'), false);
@@ -1454,7 +1464,7 @@ function anaDraw() {
       L.geoJSON(o.zone, st(K.col, bal ? 3.5 : 7, 1)).addTo(g);
       m = L.geoJSON(o.geometry, {style:{color:'#000', weight:22, opacity:0}, bubblingMouseEvents:false}).addTo(g);
     }
-    m.bindPopup(html, {maxWidth:300, maxHeight:220}); ANA.mk.set(o.kind + ':' + o.id, m);
+    m.bindPopup(html, {maxWidth:300, maxHeight:250}); ANA.mk.set(o.kind + ':' + o.id, m);
     // Élément choisi : surligné sur la carte et dans la liste
     const sel = on => {
       if (o.kind === 'mobilier') m.setStyle({fillColor:on ? '#f2b705' : K.col, radius:on ? 12 : 9}); else m.setStyle(on ? {color:'#f2b705', weight:18, opacity:.55} : {color:'#000', weight:22, opacity:0});
@@ -1550,7 +1560,7 @@ function nearDraw() {
   NEAR.mk = NEAR.res.map((o, n) => {
     const col = ANA_K[o.kind].col, q = nearOn(linesOf(o.geometry), NEAR.from).q;
     if (o.kind !== 'mobilier') { L.geoJSON(o.geometry, {interactive:false, style:{color:'#fff', weight:8, opacity:.9}}).addTo(aNear); L.geoJSON(o.geometry, {interactive:false, style:{color:col, weight:5, opacity:n ? .55 : 1}}).addTo(aNear); }
-    return L.marker([q[1], q[0]], {zIndexOffset:100 - n, icon:L.divIcon({className:'', iconSize:[28, 28], html:`<div style="width:28px;height:28px;border-radius:50%;border:3px solid #fff;background:${col};color:#fff;font:700 13px/22px Ubuntu,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4)">${n + 1}</div>`})}).bindPopup(ficheNav(o), {maxWidth:300, maxHeight:220}).addTo(aNear);
+    return L.marker([q[1], q[0]], {zIndexOffset:100 - n, icon:L.divIcon({className:'', iconSize:[28, 28], html:`<div style="width:28px;height:28px;border-radius:50%;border:3px solid #fff;background:${col};color:#fff;font:700 13px/22px Ubuntu,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4)">${n + 1}</div>`})}).bindPopup(ficheNav(o), {maxWidth:300, maxHeight:250}).addTo(aNear);
   });
   $('nearList').innerHTML = NEAR.res.map((o, n) => { const i = anaInfo(o);
     return `<li><div class="t" data-n="${n}" role="button" tabindex="0"><b>${n + 1}. ${esc(i.name || KIND(o.kind))}</b><small>à ${fmtLen(+o.distance_m)} · ${esc(o.code || '')}${i.commune ? ' · ' + esc(i.commune) : ''}${i.statut && i.statut !== 'valide' ? ' · pas encore validé' : ''}</small></div><button type="button" class="btn" data-nav="${o.kind}:${+o.id}">Y aller</button></li>`; }).join('');
