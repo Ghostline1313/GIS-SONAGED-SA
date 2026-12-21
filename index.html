@@ -86,7 +86,7 @@ h2{font-size:20px;margin:0 0 6px}
 .kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .kind{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 16px;border-radius:16px;border:0;cursor:pointer;text-align:left;color:#fff;min-height:132px}
 .kind b{font-size:18px;line-height:1.15}.kind span{font-size:13px;opacity:.9}
-.kind.col{background:var(--g)}.kind.bal{background:var(--gc);color:var(--gci)}.kind.bal svg{stroke:var(--gci)}.kind.mob{background:var(--gris)}.kind.ana{background:#fff;color:var(--g2);border:2px solid var(--g)}.kind.ana span{color:var(--mut);opacity:1}
+.kind.col{background:#d32f2f}.kind.bal{background:#1565c0}.kind.mob{background:var(--gris)}.kind.ana{background:#fff;color:var(--g2);border:2px solid var(--g)}.kind.ana span{color:var(--mut);opacity:1}
 .kind{box-shadow:0 2px 0 rgba(0,0,0,.08)}.kind:active{transform:translateY(1px)}
 button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .btn,.ibtn,.kind,.list li.open{transition:transform .08s,filter .08s,background-color .12s}
@@ -746,8 +746,8 @@ async function openView(li) {
                     : await geomOf(li.dataset.kind, +li.dataset.id);
     const kind = local ? local.kind : li.dataset.kind;
     if (!r) { toast('Tracé introuvable'); return; }
-    const col = kind === 'collecte' ? '#467049' : '#aeca5f';
-    if (r.geometry.type !== 'Point') L.geoJSON(r.geometry, {style:{color:kind === 'collecte' ? '#fff' : '#38593b', weight:9, opacity:.9}}).addTo(vlayer);
+    const col = kind === 'collecte' ? '#d32f2f' : '#1565c0';
+    if (r.geometry.type !== 'Point') L.geoJSON(r.geometry, {style:{color:'#fff', weight:9, opacity:.9}}).addTo(vlayer);
     const gl = L.geoJSON(r.geometry, {style:{color:col, weight:5}, pointToLayer:(f, ll) => L.circleMarker(ll, {radius:11, color:'#fff', weight:3, fillColor:'#626160', fillOpacity:1})}).addTo(vlayer);
     // Fiche d'informations : données de la plateforme, de la liste ou de la fiche locale
     const ds = li.dataset, f = local?.form || {};
@@ -850,12 +850,12 @@ function draw() {
     $('mPos').textContent = d.point ? (d.point[3] != null ? `GPS ± ${d.point[3]} m` : 'Placée sur la carte') : '—';
     $('mPh').textContent = (d.photos || []).length; return;
   }
-  const col = d.kind === 'collecte' ? '#467049' : '#aeca5f';
+  const col = d.kind === 'collecte' ? '#d32f2f' : '#1565c0';
   // Trajet GPS brut (toutes les positions reçues, même imprécises) en pointillé
-  if (d.mode === 'gps' && (d.raw || []).length > 1) L.polyline(d.raw.map(p => [p[1], p[0]]), {color:'#1565c0', weight:3, opacity:.7, dashArray:'6 8'}).addTo(lineL);
+  if (d.mode === 'gps' && (d.raw || []).length > 1) L.polyline(d.raw.map(p => [p[1], p[0]]), {color:'#1b241c', weight:3, opacity:.7, dashArray:'6 8'}).addTo(lineL);
   const gs = geomSegs(d);
   for (const s of gs) if (s.length) {
-    L.polyline(s.map(p => [p[1], p[0]]), {color:d.kind === 'collecte' ? '#fff' : '#38593b', weight:9, opacity:.9}).addTo(lineL);
+    L.polyline(s.map(p => [p[1], p[0]]), {color:'#fff', weight:9, opacity:.9}).addTo(lineL);
     L.polyline(s.map(p => [p[1], p[0]]), {color:col, weight:5}).addTo(lineL);
   }
   if (d.mode === 'man') for (const s of d.segs) s.forEach(p => L.circleMarker([p[1], p[0]], {radius:4, color:col, fillColor:'#fff', fillOpacity:1, weight:2}).addTo(lineL));
@@ -1018,7 +1018,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
    chaque point est rattaché à l'axe de la rue la plus probable (modèle de Markov caché,
    comme les GPS de voiture) et le trait suit le réseau entre deux points (virages, carrefours).
    Si les rues de la zone ne sont pas encore disponibles, le calage passe par un serveur OSRM
-   public (secours). Positions GPS d'origine conservées (pointillé bleu).
+   public (secours). Positions GPS d'origine conservées (pointillé gris foncé).
    Bouton « Calé sur la route » = activer/désactiver. */
 const SNAP_URLS = {  // secours : serveurs OSRM publics
   collecte:['https://router.project-osrm.org/match/v1/driving/', 'https://routing.openstreetmap.de/routed-car/match/v1/driving/'],
