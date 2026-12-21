@@ -204,6 +204,16 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 .achk .n{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 #anaMsg{margin:8px auto 0}
 #anaList li{cursor:pointer}
+.nchips{display:flex;flex-wrap:wrap;gap:8px}
+.nchips button{min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:99px;background:var(--card);font-weight:700;font-size:14px;cursor:pointer}
+.nchips button.on{background:var(--g);border-color:var(--g);color:#fff}
+#nearMsg,#navMsg{margin:8px auto 0}
+#nearList .btn{min-height:44px;padding:0 14px;font-size:14px;flex:none}
+#nearList li{flex-wrap:nowrap}#nearList .t{cursor:pointer}
+.vinfo .btn{width:100%;margin-top:10px;min-height:42px;font-size:14px}
+#navName{display:block;font-size:17px}
+#anaNav .stats{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0}
+#anaNav .row a.btn{text-decoration:none}
 </style>
 <section id="ana" class="hide">
   <div class="top"><button class="btn sec" id="anaBack" style="min-height:40px;padding:0 12px" aria-label="Retour à l'accueil">←</button><div><b>Analyse du dispositif en place</b><small id="anaSub"></small></div></div>
@@ -212,12 +222,27 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
     <div class="fab" style="bottom:22px"><button id="anaLayer" aria-label="Changer de fond de carte">Sat</button><button id="anaCenter" title="Voir toute la zone" aria-label="Voir toute la zone analysée">◎</button></div>
   </div>
   <div class="panel">
+    <div class="seg" id="anaTabs" role="group" aria-label="Fonction"><button data-tab="zone" class="on" aria-pressed="true">Autour de moi</button><button data-tab="near" aria-pressed="false">Le plus proche</button></div>
+    <div id="anaZoneP">
     <div class="seg" id="anaRay" role="group" aria-label="Rayon d'analyse"><button data-r="100" aria-pressed="false">100 m</button><button data-r="200" class="on" aria-pressed="true">200 m</button><button data-r="500" aria-pressed="false">500 m</button></div>
     <button class="btn" id="anaGo">Analyser autour de ma position</button>
     <p class="mut" id="anaMsg" role="status"></p>
     <div id="anaRes" class="hide">
       <div class="achk" id="anaChk"></div>
       <ul class="list" id="anaList" style="margin-top:8px"></ul>
+    </div>
+    </div>
+    <div id="anaNear" class="hide">
+      <div class="nchips" id="nearChips"></div>
+      <p class="mut" id="nearMsg" role="status"></p>
+      <ul class="list" id="nearList"></ul>
+    </div>
+    <div id="anaNav" class="hide">
+      <b id="navName"></b><span class="mut" id="navSub"></span>
+      <div class="stats"><div><b id="navDist">—</b><span>Distance restante</span></div><div><b id="navTime">—</b><span>Temps estimé</span></div></div>
+      <div class="seg" id="navMode" role="group" aria-label="Mode de déplacement"><button data-m="pied" class="on" aria-pressed="true">À pied</button><button data-m="auto" aria-pressed="false">En véhicule</button></div>
+      <div class="row"><button class="btn sec" id="navStop">Arrêter</button><a class="btn" id="navExt" target="_blank" rel="noopener">Google Maps</a></div>
+      <p class="mut" id="navMsg" role="status"></p>
     </div>
   </div>
 </section>
@@ -1296,7 +1321,7 @@ const ANA_K = {collecte:{t:'Collecte', col:'#d32f2f', u:'circuit'}, balayage:{t:
 const pl = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
 const anaOpen = () => !$('ana').classList.contains('hide');
 const ANA_HINT = 'Choisissez le rayon, puis lancez l\'analyse. Vous pouvez aussi toucher la carte pour analyser un autre endroit.';
-let amap, aPlan, aSat, aSatOn = false, aMe, aZone;
+let amap, aPlan, aSat, aSatOn = false, aMe, aZone, aNear, aNav;
 function initAnaMap() {
   if (amap) return;
   amap = L.map('anaMap', {zoomControl:false}).setView([14.6928, -17.4467], 13);
@@ -1304,7 +1329,9 @@ function initAnaMap() {
   aSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'© Esri'});
   aZone = L.layerGroup().addTo(amap);
   for (const k of ['collecte', 'balayage', 'mobilier']) ANA.lyr[k] = L.layerGroup().addTo(amap);
-  amap.on('click', e => { anaStopWait(); anaRun({lon:e.latlng.lng, lat:e.latlng.lat, acc:null}); });
+  aNear = L.layerGroup().addTo(amap); aNav = L.layerGroup().addTo(amap);
+  amap.on('dragstart', () => NAV.follow = false);
+  amap.on('click', e => { if (NAV.on || ANA.tab !== 'zone') return; anaStopWait(); anaRun({lon:e.latlng.lng, lat:e.latlng.lat, acc:null}); });
 }
 function anaMsg(t) { $('anaMsg').textContent = t; }
 function anaMe(pt) {
@@ -1316,7 +1343,7 @@ function anaClear() {
   if (amap) { amap.closePopup(); aZone.clearLayers(); for (const l of Object.values(ANA.lyr)) l.clearLayers(); }
 }
 $('bAna').onclick = () => {
-  showScreen('ana'); initAnaMap(); anaClear();
+  showScreen('ana'); initAnaMap(); navStop(true); nearClear(); anaClear(); anaTab('zone');
   ANA.on = {collecte:true, balayage:true, mobilier:true};
   for (const [k, l] of Object.entries(ANA.lyr)) if (!amap.hasLayer(l)) l.addTo(amap);
   $('anaSub').textContent = S.session.project_name || 'National'; anaMsg(ANA_HINT);
@@ -1324,9 +1351,9 @@ $('bAna').onclick = () => {
   if (S.lastFix) { anaMe(S.lastFix); amap.setView([S.lastFix[1], S.lastFix[0]], 17); }
   startGps();
 };
-$('anaBack').onclick = () => { anaStopWait(); anaClear(); goHome(); };
+$('anaBack').onclick = () => { anaStopWait(); navStop(true); nearClear(); anaClear(); goHome(); };
 $('anaLayer').onclick = () => { aSatOn = !aSatOn; amap.removeLayer(aSatOn ? aPlan : aSat); (aSatOn ? aSat : aPlan).addTo(amap); $('anaLayer').textContent = aSatOn ? 'Plan' : 'Sat'; };
-$('anaCenter').onclick = () => { if (ANA.c) anaFit(); else if (S.lastFix) amap.setView([S.lastFix[1], S.lastFix[0]], 17); else toast('Position GPS pas encore disponible'); };
+$('anaCenter').onclick = () => { if (NAV.on) { NAV.follow = true; if (S.lastFix) amap.setView([S.lastFix[1], S.lastFix[0]], 17); } else if (ANA.tab === 'near' && NEAR.res.length) nearFit(); else if (ANA.tab === 'zone' && ANA.c) anaFit(); else if (S.lastFix) amap.setView([S.lastFix[1], S.lastFix[0]], 17); else toast('Position GPS pas encore disponible'); };
 const anaFit = () => amap.fitBounds(L.latLng(ANA.c.lat, ANA.c.lon).toBounds(ANA.ray * 2.15));
 $('anaRay').onclick = e => {
   const b = e.target.closest('[data-r]'); if (!b) return; ANA.ray = +b.dataset.r;
@@ -1336,16 +1363,25 @@ $('anaRay').onclick = e => {
 /* Position : on prend un point précis et récent ; sinon on attend 10 s au plus, puis le meilleur point reçu */
 const freshFix = max => { const f = S.lastFix; return f && Date.now() - f[2] < 30000 && f[3] <= max ? f : null; };
 const anaFrom = f => anaRun({lon:f[0], lat:f[1], acc:f[3]});
-function anaStopWait() { clearTimeout(ANA.wait); ANA.wait = null; $('anaGo').disabled = false; }
+function anaStopWait() { clearTimeout(ANA.wait); ANA.wait = null; ANA.cb = null; $('anaGo').disabled = false; }
+function anaLocate(say, cb) {
+  anaStopWait();
+  const f = freshFix(GPS_MAX_ACC); if (f) return cb(f);
+  $('anaGo').disabled = true; say('Recherche de votre position…'); startGps(); ANA.cb = cb; ANA.say = say;
+  // Appareil immobile : le suivi GPS ne renvoie pas toujours de nouveau point, on en demande un
+  navigator.geolocation?.getCurrentPosition(onFix, () => {}, {enableHighAccuracy:true, maximumAge:20000, timeout:9500});
+  ANA.wait = setTimeout(() => { anaStopWait(); const g = freshFix(Infinity); if (g) cb(g); else say('Position GPS introuvable. Sortez à découvert et réessayez' + (say === anaMsg ? ', ou touchez la carte à l\'endroit à analyser.' : '.')); }, 10000);
+}
 $('anaGo').onclick = () => {
   if (!navigator.onLine) return toast('Pas de réseau : l\'analyse interroge la base SONAGED et demande une connexion.', 5000);
-  const f = freshFix(GPS_MAX_ACC); if (f) return anaFrom(f);
-  $('anaGo').disabled = true; anaMsg('Recherche de votre position…'); startGps();
-  clearTimeout(ANA.wait);
-  ANA.wait = setTimeout(() => { anaStopWait(); const g = freshFix(Infinity); if (g) anaFrom(g); else anaMsg('Position GPS introuvable. Sortez à découvert et réessayez, ou touchez la carte à l\'endroit à analyser.'); }, 10000);
+  anaLocate(anaMsg, anaFrom);
 };
-function anaFix(pt) { if (!anaOpen()) return; anaMe(pt); if (ANA.wait && pt[3] <= GPS_MAX_ACC) { anaStopWait(); anaFrom(pt); } }
-function anaGpsErr(err) { if (anaOpen() && ANA.wait && err.code === 1) { anaStopWait(); anaMsg('Localisation refusée : autorisez-la pour SN Collecte, ou touchez la carte à l\'endroit à analyser.'); } }
+function anaFix(pt) {
+  if (!anaOpen()) return; anaMe(pt);
+  if (ANA.wait && pt[3] <= GPS_MAX_ACC) { const cb = ANA.cb; anaStopWait(); cb(pt); }
+  if (NAV.on) navFix(pt);
+}
+function anaGpsErr(err) { if (anaOpen() && ANA.wait && err.code === 1) { const say = ANA.say; anaStopWait(); say('Localisation refusée : autorisez-la pour SN Collecte' + (say === anaMsg ? ', ou touchez la carte à l\'endroit à analyser.' : ', puis réessayez.')); } }
 async function anaRun(c) {
   if (!navigator.onLine) return toast('Pas de réseau : l\'analyse demande une connexion.', 5000);
   anaClear(); ANA.c = c; const seq = ANA.seq, ray = ANA.ray;
@@ -1367,7 +1403,7 @@ function anaInfo(o) {
 }
 function anaDraw() {
   for (const o of ANA.res) {
-    const g = ANA.lyr[o.kind], K = ANA_K[o.kind], html = infoHtml(o.kind, anaInfo(o)); let m;
+    const g = ANA.lyr[o.kind], K = ANA_K[o.kind], html = ficheNav(o); let m;
     if (o.kind === 'mobilier') m = L.circleMarker([o.geometry.coordinates[1], o.geometry.coordinates[0]], {radius:9, color:'#fff', weight:3, fillColor:K.col, fillOpacity:1, bubblingMouseEvents:false}).addTo(g);
     else {
       const bal = o.kind === 'balayage', st = (color, weight, opacity) => ({interactive:false, style:{color, weight, opacity}});
@@ -1416,6 +1452,143 @@ function anaGoto(li) {
 }
 $('anaList').addEventListener('click', e => { const li = e.target.closest('li[data-k]'); if (li) anaGoto(li); });
 $('anaList').addEventListener('keydown', e => { const li = e.target.closest('li[data-k]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); anaGoto(li); } });
+
+/* ================= Le plus proche et navigation ================= */
+const NEAR = {k:null, res:[], from:null, seq:0, mk:[]};
+const NEAR_T = [['mobilier', 'PRN', 'PRN'], ['mobilier', 'PP', 'PP'], ['balayage', null, 'Circuit de balayage'], ['collecte', null, 'Circuit de collecte'],
+  ['mobilier', 'Bac de rue', 'Bac de rue'], ['mobilier', 'CAISSE POLYBENNE', 'Caisse polybenne'], ['mobilier', 'PRC', 'PRC'], ['mobilier', 'Point de collecte', 'Point de collecte'], ['mobilier', 'Dépôt sur circuit', 'Dépôt sur circuit']];
+$('nearChips').innerHTML = NEAR_T.map((t, i) => `<button type="button" data-i="${i}" aria-pressed="false">${t[2]}</button>`).join('');
+const nearMsg = t => { $('nearMsg').textContent = t; };
+const NEAR_HINT = 'Que cherchez-vous ? Touchez un type pour trouver les plus proches de votre position.';
+const press = (box, on) => $(box).querySelectorAll('button').forEach(b => { b.classList.toggle('on', on(b)); b.setAttribute('aria-pressed', on(b)); });
+function ficheNav(o) { return infoHtml(o.kind, anaInfo(o)).replace(/<\/div>$/, `<button type="button" class="btn" data-nav="${o.kind}:${+o.id}">Y aller</button></div>`); }
+function anaTab(t) {
+  ANA.tab = t; anaStopWait(); press('anaTabs', b => b.dataset.tab === t); amap.closePopup();
+  show($('anaTabs')); show($('anaNav'), false); show($('anaZoneP'), t === 'zone'); show($('anaNear'), t === 'near');
+  for (const [k, l] of Object.entries(ANA.lyr)) t === 'zone' && ANA.on[k] ? l.addTo(amap) : amap.removeLayer(l);
+  t === 'zone' ? aZone.addTo(amap) : amap.removeLayer(aZone); t === 'near' ? aNear.addTo(amap) : amap.removeLayer(aNear);
+  setTimeout(() => { amap.invalidateSize(); if (t === 'zone' && ANA.c) anaFit(); if (t === 'near' && NEAR.res.length) nearFit(); }, 60);
+}
+$('anaTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) anaTab(b.dataset.tab); };
+function nearClear() { NEAR.seq++; NEAR.res = []; NEAR.mk = []; NEAR.k = null; aNear?.clearLayers(); $('nearList').innerHTML = ''; nearMsg(NEAR_HINT); press('nearChips', () => false); }
+$('nearChips').onclick = e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  if (!navigator.onLine) return toast('Pas de réseau : la recherche demande une connexion.', 5000);
+  nearClear(); NEAR.k = +b.dataset.i; press('nearChips', x => x === b);
+  anaLocate(nearMsg, nearRun);
+};
+async function nearRun(f) {
+  const t = NEAR_T[NEAR.k]; if (!t) return; const seq = ++NEAR.seq; NEAR.from = f; nearMsg('Recherche en cours…');
+  try {
+    const r = await rpc('web_plus_proche', {p_token:S.session.token, p_lon:f[0], p_lat:f[1], p_kind:t[0], p_type:t[1], p_limit:5});
+    if (seq !== NEAR.seq || !anaOpen()) return;
+    NEAR.res = r || []; nearDraw(); if (NEAR.res.length && ANA.tab === 'near' && !NAV.on) nearFit();
+    nearMsg(!NEAR.res.length ? `Aucun élément « ${t[2]} » enregistré${isAdmin() ? '' : ' dans votre délégation'}.`
+      : `Les plus proches de votre position (GPS ± ${f[3]} m), à vol d'oiseau.` + (f[3] > GPS_MAX_ACC ? ' Position peu précise : l\'ordre peut changer à découvert.' : ''));
+  } catch (err) { if (seq === NEAR.seq) nearMsg('Recherche impossible : ' + err.message); }
+}
+function nearDraw() {
+  aNear.clearLayers();
+  NEAR.mk = NEAR.res.map((o, n) => {
+    const col = ANA_K[o.kind].col, q = nearOn(linesOf(o.geometry), NEAR.from).q;
+    if (o.kind !== 'mobilier') { L.geoJSON(o.geometry, {interactive:false, style:{color:'#fff', weight:8, opacity:.9}}).addTo(aNear); L.geoJSON(o.geometry, {interactive:false, style:{color:col, weight:5, opacity:n ? .55 : 1}}).addTo(aNear); }
+    return L.marker([q[1], q[0]], {zIndexOffset:100 - n, icon:L.divIcon({className:'', iconSize:[28, 28], html:`<div style="width:28px;height:28px;border-radius:50%;border:3px solid #fff;background:${col};color:#fff;font:700 13px/22px Ubuntu,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4)">${n + 1}</div>`})}).bindPopup(ficheNav(o), {maxWidth:300, maxHeight:220}).addTo(aNear);
+  });
+  $('nearList').innerHTML = NEAR.res.map((o, n) => { const i = anaInfo(o);
+    return `<li><div class="t" data-n="${n}" role="button" tabindex="0"><b>${n + 1}. ${esc(i.name || KIND(o.kind))}</b><small>à ${fmtLen(+o.distance_m)} · ${esc(o.code || '')}${i.commune ? ' · ' + esc(i.commune) : ''}${i.statut && i.statut !== 'valide' ? ' · pas encore validé' : ''}</small></div><button type="button" class="btn" data-nav="${o.kind}:${+o.id}">Y aller</button></li>`; }).join('');
+}
+// Cadre : ma position et l'élément le plus proche
+function nearFit() { const m = NEAR.mk[0].getLatLng(), f = NEAR.from; amap.fitBounds(L.latLngBounds([m, [f[1], f[0]]]).pad(.35), {maxZoom:18}); }
+const nearShow = el => { const m = NEAR.mk[+el.dataset.n]; amap.setView(m.getLatLng(), 17, {animate:false}); m.openPopup(); };
+$('nearList').addEventListener('click', e => { const el = e.target.closest('[data-n]'); if (el) nearShow(el); });
+$('nearList').addEventListener('keydown', e => { const el = e.target.closest('[data-n]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nearShow(el); } });
+$('ana').addEventListener('click', e => {
+  const k = e.target.closest('[data-nav]')?.dataset.nav; if (!k) return;
+  const o = [...NEAR.res, ...(ANA.res || [])].find(x => x.kind + ':' + x.id === k); if (!o) return;
+  const say = ANA.tab === 'near' ? nearMsg : anaMsg; amap.closePopup(); anaLocate(say, f => navStart(o, f));
+});
+
+/* ---- Géométrie : point d'une ligne le plus proche d'une position (mètres, plan local) ---- */
+const linesOf = g => g.type === 'Point' ? [[g.coordinates]] : g.type === 'LineString' ? [g.coordinates] : g.coordinates;
+function nearOn(lines, p) {
+  const ky = 111195, kx = ky * Math.cos(p[1] * Math.PI / 180); let best = {d:Infinity, q:null, along:0}, run = 0;
+  for (const l of lines) for (let i = 0; i < l.length; i++) {
+    const a = l[i], b = l[i + 1] || a, ax = (a[0] - p[0]) * kx, ay = (a[1] - p[1]) * ky, dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy), len = Math.sqrt(L2);
+    if (d < best.d) best = {d, q:[a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])], along:run + t * len};
+    run += len;
+  }
+  best.total = run; return best;
+}
+
+/* ---- Navigation : itinéraire par les rues (serveurs OSRM), suivi en direct ---- */
+const NAV = {on:false, o:null, dest:null, mode:'pied', route:null, seq:0, at:0, follow:false, from:null, done:false};
+const NAV_URL = {pied:['https://routing.openstreetmap.de/routed-foot/route/v1/foot/'],
+                 auto:['https://router.project-osrm.org/route/v1/driving/', 'https://routing.openstreetmap.de/routed-car/route/v1/driving/']};
+const navMsg = t => { $('navMsg').textContent = t; };
+function navStart(o, f) {
+  anaStopWait(); const i = anaInfo(o);
+  Object.assign(NAV, {on:true, o, dest:nearOn(linesOf(o.geometry), f).q, route:null, follow:false, from:f, done:false, at:0});
+  $('navName').textContent = i.name || KIND(o.kind);
+  $('navSub').textContent = [o.kind === 'mobilier' ? o.type : ANA_K[o.kind].t + ' (point du circuit le plus proche)', o.code].filter(Boolean).join(' · ');
+  for (const id of ['anaTabs', 'anaZoneP', 'anaNear']) show($(id), false); show($('anaNav')); $('ana').querySelector('.panel').scrollTop = 0;
+  amap.removeLayer(aNear);   // seule la destination reste affichée
+  navLink(); keepAwake(true); setTimeout(() => amap.invalidateSize(), 60); navRoute(f, true);
+}
+function navLink() { $('navExt').href = `https://www.google.com/maps/dir/?api=1&destination=${NAV.dest[1].toFixed(6)},${NAV.dest[0].toFixed(6)}&travelmode=${NAV.mode === 'pied' ? 'walking' : 'driving'}`; }
+function navStop(quiet) {
+  if (NAV.on) keepAwake(recDrafts().length > 0);
+  NAV.on = false; NAV.seq++; NAV.route = null; aNav?.clearLayers(); if (!quiet) anaTab(ANA.tab);
+}
+$('navStop').onclick = () => navStop();
+$('navMode').onclick = e => {
+  const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === NAV.mode) return;
+  NAV.mode = b.dataset.m; press('navMode', x => x === b); navLink(); NAV.route = null; navRoute(S.lastFix || NAV.from, true);
+};
+async function navRoute(f, fit) {
+  const seq = ++NAV.seq; NAV.at = Date.now(); let r = null;
+  if (!NAV.route) { navDraw(f); navStats(f); navMsg('Calcul de l\'itinéraire…'); }
+  for (const u of NAV_URL[NAV.mode]) {
+    const j = navigator.onLine ? await getJSON(`${u}${f[0]},${f[1]};${NAV.dest[0].toFixed(6)},${NAV.dest[1].toFixed(6)}?overview=full&geometries=geojson`, 10000) : null;
+    if (seq !== NAV.seq || !NAV.on) return;
+    if (j?.code === 'Ok' && j.routes?.[0]?.geometry?.coordinates?.length > 1) { r = j.routes[0]; break; }
+  }
+  if (r) NAV.route = {c:r.geometry.coordinates, dist:r.distance, dur:r.duration};
+  if (NAV.done) return;
+  navDraw(f); navStats(f);
+  navMsg(NAV.route ? 'Votre position est suivie sur la carte. Pour un guidage vocal, ouvrez Google Maps.' : 'Itinéraire par les rues indisponible : la ligne droite montre la direction. Vous pouvez aussi ouvrir Google Maps.');
+  if (fit) amap.fitBounds(L.latLngBounds([[f[1], f[0]], [NAV.dest[1], NAV.dest[0]], ...(NAV.route?.c || []).map(p => [p[1], p[0]])]).pad(.15), {maxZoom:18});
+}
+function navDraw(f) {
+  aNav.clearLayers(); const d = [NAV.dest[1], NAV.dest[0]], c = NAV.route?.c, o = NAV.o;
+  if (o.kind !== 'mobilier') L.geoJSON(o.geometry, {interactive:false, style:{color:ANA_K[o.kind].col, weight:4, opacity:.5}}).addTo(aNav);
+  const dash = (a, b) => L.polyline([a, b], {color:'#6a1b9a', weight:4, dashArray:'2 9', interactive:false}).addTo(aNav);
+  if (c) {
+    const ll = c.map(p => [p[1], p[0]]);
+    L.polyline(ll, {color:'#fff', weight:10, opacity:.95, interactive:false}).addTo(aNav); L.polyline(ll, {color:'#6a1b9a', weight:6, interactive:false}).addTo(aNav);
+    dash([f[1], f[0]], ll[0]); dash(ll.at(-1), d);   // du trottoir à la rue, et de la rue au lieu
+  } else dash([f[1], f[0]], d);
+  L.circleMarker(d, {radius:12, color:'#fff', weight:4, fillColor:'#6a1b9a', fillOpacity:1, interactive:false}).addTo(aNav); aMe?.bringToFront();
+}
+function navStats(f) {
+  let m = dist(f, NAV.dest), t = null; const r = NAV.route;
+  if (r) { const n = nearOn([r.c], f), left = n.total ? Math.max(0, 1 - n.along / n.total) : 0; m = n.d + left * r.dist + dist(r.c.at(-1), NAV.dest); t = left * r.dur; }
+  $('navDist').textContent = fmtLen(m); $('navTime').textContent = t == null ? '—' : t < 60 ? '< 1 min' : dureeFr(Math.round(t));
+}
+function navFix(pt) {
+  if (NAV.done) return;
+  if (dist(pt, NAV.dest) <= Math.max(20, Math.min(35, pt[3] || 0))) {
+    NAV.done = true; NAV.seq++; $('navDist').textContent = fmtLen(dist(pt, NAV.dest)); $('navTime').textContent = 'Arrivé'; navMsg('Vous êtes arrivé sur le lieu.');
+    toast('Vous êtes arrivé : ' + $('navName').textContent, 6000); navigator.vibrate?.([200, 100, 200]); return;
+  }
+  navStats(pt);
+  // Le premier déplacement réel lance le suivi ; glisser la carte l'arrête, ◎ le reprend
+  if (NAV.from && dist(pt, NAV.from) > Math.max(15, pt[3] || 0)) { NAV.from = null; NAV.follow = true; amap.setView([pt[1], pt[0]], Math.max(17, amap.getZoom())); }
+  else if (NAV.follow) amap.panTo([pt[1], pt[0]]);
+  // Sorti de l'itinéraire (ou itinéraire pas encore obtenu) : nouveau calcul, au plus toutes les 15 s
+  const off = !NAV.route || nearOn([NAV.route.c], pt).d > Math.max(50, 2 * (pt[3] || 0));
+  if (off && Date.now() - NAV.at > 15000) navRoute(pt);
+}
 
 /* ================= Photos ================= */
 async function compress(file) {
