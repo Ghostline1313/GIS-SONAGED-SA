@@ -121,7 +121,7 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
     <div class="kinds">
       <button class="kind col" data-kind="collecte"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1 15V7h12v8M13 10h5l4 4v1h-9"/><circle cx="6" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg><b>Circuit de collecte</b><span>Tournée camion / ramassage</span></button>
       <button class="kind bal" data-kind="balayage"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M19 3 9 13M7 13l4 4-3 4H3l1-5z"/></svg><b>Circuit de balayage</b><span>Rue, axe, place</span></button>
-      <button class="kind mob" data-kind="mobilier"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M5 7h14l-1.5 13h-11zM3 7h18M9 7V4h6v3"/></svg><b>Mobilier urbain</b><span>Bac de rue, caisse polybenne, PP, PRN, PRC…</span></button>
+      <button class="kind mob" data-kind="mobilier"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M5 7h14l-1.5 13h-11zM3 7h18M9 7V4h6v3"/></svg><b>Mobilier urbain</b><span>Bac de rue, caisse polybenne, PP, PRN…</span></button>
       <button class="kind ana" id="bAna"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#467049" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/><circle cx="10.5" cy="10.5" r="1.6" fill="#467049"/></svg><b>Analyse du dispositif en place</b><span>Autour de moi : 100, 200 ou 500 m</span></button>
     </div>
     <div class="queue hide" id="queueBox"><b id="queueTxt"></b><button class="btn" id="bSync">Envoyer</button></div>
@@ -1413,6 +1413,7 @@ function anaPreload() { const f = freshFix(300); if (f && !ANA.pre && navigator.
 function zoneObjs(all, c, ray) {
   const p = [c.lon, c.lat], out = [];
   for (const o of all) {
+    if (o.type === 'PRC') continue;   // type masqué dans l'analyse (les données restent dans la base)
     const lines = linesOf(o.geometry), d = nearOn(lines, p).d; if (d > ray) continue;
     if (o.kind === 'mobilier') { out.push({...o, distance_m:d}); continue; }
     const z = clipCircle(lines, p, ray); out.push({...o, distance_m:d, longueur_zone_m:z.len, zone:{type:'MultiLineString', coordinates:z.lines}});
