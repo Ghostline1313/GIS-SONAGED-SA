@@ -1362,7 +1362,7 @@ $('bAna').onclick = () => {
 $('anaBack').onclick = () => { anaStopWait(); navStop(true); nearClear(); anaClear(); goHome(); };
 $('anaLayer').onclick = () => { aSatOn = !aSatOn; amap.removeLayer(aSatOn ? aPlan : aSat); (aSatOn ? aSat : aPlan).addTo(amap); $('anaLayer').textContent = aSatOn ? 'Plan' : 'Sat'; };
 $('anaCenter').onclick = () => { if (NAV.on) { NAV.follow = true; if (S.lastFix) amap.setView([S.lastFix[1], S.lastFix[0]], 17); } else if (ANA.tab === 'near' && NEAR.res.length) nearFit(); else if (ANA.tab === 'zone' && ANA.c) anaFit(); else if (S.lastFix) amap.setView([S.lastFix[1], S.lastFix[0]], 17); else toast('Position GPS pas encore disponible'); };
-const anaFit = () => amap.fitBounds(L.latLng(ANA.c.lat, ANA.c.lon).toBounds(ANA.ray * 2.15));
+const anaFit = () => amap.fitBounds(L.latLng(ANA.c.lat, ANA.c.lon).toBounds(ANA.ray * 2.15), {animate:false});
 $('anaRay').onclick = e => {
   const b = e.target.closest('[data-r]'); if (!b) return; ANA.ray = +b.dataset.r;
   $('anaRay').querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
@@ -1399,7 +1399,7 @@ function zoneData(c) {
   return z.p;
 }
 // À l'ouverture : la zone est chargée d'avance, une seule fois, pour que l'analyse soit immédiate
-function anaPreload() { const f = freshFix(100); if (f && !ANA.pre && navigator.onLine && !ANA.c) { ANA.pre = true; zoneData({lon:f[0], lat:f[1]}).catch(() => {}); } }
+function anaPreload() { const f = freshFix(300); if (f && !ANA.pre && navigator.onLine && !ANA.c) { ANA.pre = true; zoneData({lon:f[0], lat:f[1]}).catch(() => {}); } }
 function zoneObjs(all, c, ray) {
   const p = [c.lon, c.lat], out = [];
   for (const o of all) {
@@ -1425,7 +1425,7 @@ function anaFix(pt) {
 function anaGpsErr(err) { if (anaOpen() && ANA.wait && err.code === 1) { const say = ANA.say; anaStopWait(); say('Localisation refusée : autorisez-la pour SN Collecte' + (say === anaMsg ? ', ou touchez la carte à l\'endroit à analyser.' : ', puis réessayez.')); } }
 async function anaRun(c) {
   if (!navigator.onLine) return toast('Pas de réseau : l\'analyse demande une connexion.', 5000);
-  anaClear(); ANA.c = c; const seq = ANA.seq, ray = ANA.ray;
+  anaClear(); ANA.c = c; ANA.touched = false; const seq = ANA.seq, ray = ANA.ray;
   L.circle([c.lat, c.lon], {radius:ray, color:'#38593b', weight:2, dashArray:'6 6', fillColor:'#aeca5f', fillOpacity:.12, interactive:false}).addTo(aZone);
   if (c.acc == null) L.circleMarker([c.lat, c.lon], {radius:6, color:'#fff', weight:2, fillColor:'#1b241c', fillOpacity:1, interactive:false}).addTo(aZone);
   anaFit(); anaMsg('Analyse en cours…'); anaBusy(true);
@@ -1473,7 +1473,7 @@ function anaPanel() {
     else if (l.length) sub = fmtLen(l.reduce((a, o) => a + (+o.longueur_zone_m || 0), 0)) + ' dans le rayon';
     return `<label><input type="checkbox" value="${k}" ${ANA.on[k] ? 'checked' : ''}><span class="sw${k === 'mobilier' ? ' pt' : ''}" style="background:${K.col}"></span><span class="t"><b>${K.t}</b><small>${esc(sub)}</small></span><span class="n">${l.length}</span></label>`;
   }).join('');
-  anaListe(); show($('anaRes')); setTimeout(() => { amap.invalidateSize(); if (ANA.c) anaFit(); }, 60);
+  anaListe(); show($('anaRes')); setTimeout(() => { if (ANA.touched) return; amap.invalidateSize(); if (ANA.c && ANA.tab === 'zone' && !NAV.on) anaFit(); }, 60);
 }
 function anaListe() {
   const vis = ANA.res.filter(o => ANA.on[o.kind]);
@@ -1533,7 +1533,7 @@ function nearData(k, f) {
   n.p.catch(() => { if (NEAR.cache[k] === n) delete NEAR.cache[k]; }); return n.p;
 }
 // Onglet ouvert : les quatre recherches principales sont chargées d'avance
-function nearPreload() { const f = freshFix(100); if (f && navigator.onLine) for (const k of [0, 1, 2, 3]) nearData(k, f).catch(() => {}); }
+function nearPreload() { const f = freshFix(300); if (f && navigator.onLine) for (const k of [0, 1, 2, 3]) nearData(k, f).catch(() => {}); }
 async function nearRun(f) {
   const t = NEAR_T[NEAR.k]; if (!t) return; const seq = ++NEAR.seq; NEAR.from = f; nearMsg('Recherche en cours…'); anaBusy(true);
   try {
@@ -1556,7 +1556,7 @@ function nearDraw() {
     return `<li><div class="t" data-n="${n}" role="button" tabindex="0"><b>${n + 1}. ${esc(i.name || KIND(o.kind))}</b><small>à ${fmtLen(+o.distance_m)} · ${esc(o.code || '')}${i.commune ? ' · ' + esc(i.commune) : ''}${i.statut && i.statut !== 'valide' ? ' · pas encore validé' : ''}</small></div><button type="button" class="btn" data-nav="${o.kind}:${+o.id}">Y aller</button></li>`; }).join('');
 }
 // Cadre : ma position et l'élément le plus proche
-function nearFit() { if (!NEAR.mk.length) return; amap.invalidateSize({animate:false}); const m = NEAR.mk[0].getLatLng(), f = NEAR.from; amap.fitBounds(L.latLngBounds([m, [f[1], f[0]]]).pad(.35), {maxZoom:18}); }
+function nearFit() { if (!NEAR.mk.length) return; amap.invalidateSize({animate:false}); const m = NEAR.mk[0].getLatLng(), f = NEAR.from; amap.fitBounds(L.latLngBounds([m, [f[1], f[0]]]).pad(.35), {maxZoom:18, animate:false}); }
 const nearShow = el => { const m = NEAR.mk[+el.dataset.n]; amap.setView(m.getLatLng(), 17, {animate:false}); m.openPopup(); };
 $('nearList').addEventListener('click', e => { const el = e.target.closest('[data-n]'); if (el) nearShow(el); });
 $('nearList').addEventListener('keydown', e => { const el = e.target.closest('[data-n]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nearShow(el); } });
