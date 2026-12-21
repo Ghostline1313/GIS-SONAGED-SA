@@ -1482,7 +1482,7 @@ async function nearRun(f) {
   try {
     const r = await rpc('web_plus_proche', {p_token:S.session.token, p_lon:f[0], p_lat:f[1], p_kind:t[0], p_type:t[1], p_limit:5});
     if (seq !== NEAR.seq || !anaOpen()) return;
-    NEAR.res = r || []; nearDraw(); if (NEAR.res.length && ANA.tab === 'near' && !NAV.on) nearFit();
+    NEAR.res = r || []; nearDraw(); setTimeout(() => { if (ANA.tab === 'near' && !NAV.on) nearFit(); }, 60);
     nearMsg(!NEAR.res.length ? `Aucun élément « ${t[2]} » enregistré${isAdmin() ? '' : ' dans votre délégation'}.`
       : `Les plus proches de votre position (GPS ± ${f[3]} m), à vol d'oiseau.` + (f[3] > GPS_MAX_ACC ? ' Position peu précise : l\'ordre peut changer à découvert.' : ''));
   } catch (err) { if (seq === NEAR.seq) nearMsg('Recherche impossible : ' + err.message); }
@@ -1498,7 +1498,7 @@ function nearDraw() {
     return `<li><div class="t" data-n="${n}" role="button" tabindex="0"><b>${n + 1}. ${esc(i.name || KIND(o.kind))}</b><small>à ${fmtLen(+o.distance_m)} · ${esc(o.code || '')}${i.commune ? ' · ' + esc(i.commune) : ''}${i.statut && i.statut !== 'valide' ? ' · pas encore validé' : ''}</small></div><button type="button" class="btn" data-nav="${o.kind}:${+o.id}">Y aller</button></li>`; }).join('');
 }
 // Cadre : ma position et l'élément le plus proche
-function nearFit() { const m = NEAR.mk[0].getLatLng(), f = NEAR.from; amap.fitBounds(L.latLngBounds([m, [f[1], f[0]]]).pad(.35), {maxZoom:18}); }
+function nearFit() { if (!NEAR.mk.length) return; amap.invalidateSize({animate:false}); const m = NEAR.mk[0].getLatLng(), f = NEAR.from; amap.fitBounds(L.latLngBounds([m, [f[1], f[0]]]).pad(.35), {maxZoom:18}); }
 const nearShow = el => { const m = NEAR.mk[+el.dataset.n]; amap.setView(m.getLatLng(), 17, {animate:false}); m.openPopup(); };
 $('nearList').addEventListener('click', e => { const el = e.target.closest('[data-n]'); if (el) nearShow(el); });
 $('nearList').addEventListener('keydown', e => { const el = e.target.closest('[data-n]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nearShow(el); } });
