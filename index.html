@@ -1515,7 +1515,7 @@ $('anaList').addEventListener('keydown', e => { const li = e.target.closest('li[
 /* ================= Le plus proche et navigation ================= */
 const NEAR = {cache:{}, k:null, res:[], from:null, seq:0, mk:[]};
 const NEAR_T = [['mobilier', 'PRN', 'PRN'], ['mobilier', 'PP', 'PP'], ['balayage', null, 'Circuit de balayage'], ['collecte', null, 'Circuit de collecte'],
-  ['mobilier', 'Bac de rue', 'Bac de rue'], ['mobilier', 'CAISSE POLYBENNE', 'Caisse polybenne'], ['mobilier', 'PRC', 'PRC'], ['mobilier', 'Point de collecte', 'Point de collecte'], ['mobilier', 'Dépôt sur circuit', 'Dépôt sur circuit']];
+  ['mobilier', 'Bac de rue', 'Bac de rue'], ['mobilier', 'CAISSE POLYBENNE', 'Caisse polybenne']];
 $('nearChips').innerHTML = NEAR_T.map((t, i) => `<button type="button" data-i="${i}" aria-pressed="false">${t[2]}</button>`).join('');
 const nearMsg = t => { $('nearMsg').textContent = t; };
 const NEAR_HINT = 'Que cherchez-vous ? Touchez un type pour trouver les plus proches de votre position.';
