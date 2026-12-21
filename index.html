@@ -1292,7 +1292,7 @@ window.addEventListener('online', () => snapSoon(true));
 /* ================= Analyse du dispositif en place =================
    Objets de la base (collecte, balayage, mobilier) dans un rayon autour de la position de l'agent. */
 const ANA = {ray:200, res:null, c:null, seq:0, wait:null, on:{collecte:true, balayage:true, mobilier:true}, lyr:{}, mk:new Map()};
-const ANA_K = {collecte:{t:'Collecte', col:'#467049', u:'circuit'}, balayage:{t:'Balayage', col:'#aeca5f', u:'circuit'}, mobilier:{t:'Mobilier urbain', col:'#626160', u:'élément'}};
+const ANA_K = {collecte:{t:'Collecte', col:'#d32f2f', u:'circuit'}, balayage:{t:'Balayage', col:'#1565c0', u:'circuit'}, mobilier:{t:'Mobilier urbain', col:'#626160', u:'élément'}};
 const pl = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
 const anaOpen = () => !$('ana').classList.contains('hide');
 const ANA_HINT = 'Choisissez le rayon, puis lancez l\'analyse. Vous pouvez aussi toucher la carte pour analyser un autre endroit.';
@@ -1350,7 +1350,7 @@ async function anaRun(c) {
   if (!navigator.onLine) return toast('Pas de réseau : l\'analyse demande une connexion.', 5000);
   anaClear(); ANA.c = c; const seq = ANA.seq, ray = ANA.ray;
   L.circle([c.lat, c.lon], {radius:ray, color:'#38593b', weight:2, dashArray:'6 6', fillColor:'#aeca5f', fillOpacity:.12, interactive:false}).addTo(aZone);
-  if (c.acc == null) L.circleMarker([c.lat, c.lon], {radius:6, color:'#fff', weight:2, fillColor:'#c62828', fillOpacity:1, interactive:false}).addTo(aZone);
+  if (c.acc == null) L.circleMarker([c.lat, c.lon], {radius:6, color:'#fff', weight:2, fillColor:'#1b241c', fillOpacity:1, interactive:false}).addTo(aZone);
   anaFit(); anaMsg('Analyse en cours…');
   try {
     const r = await rpc('web_analyse_zone', {p_token:S.session.token, p_lon:c.lon, p_lat:c.lat, p_rayon:ray});
@@ -1372,7 +1372,7 @@ function anaDraw() {
     else {
       const bal = o.kind === 'balayage', st = (color, weight, opacity) => ({interactive:false, style:{color, weight, opacity}});
       L.geoJSON(o.geometry, st(K.col, 3, .45)).addTo(g);                       // circuit entier, en clair
-      L.geoJSON(o.zone, st(bal ? '#38593b' : '#fff', bal ? 6 : 11, .9)).addTo(g);   // partie dans le rayon
+      L.geoJSON(o.zone, st('#fff', bal ? 6 : 11, .9)).addTo(g);   // partie dans le rayon
       L.geoJSON(o.zone, st(K.col, bal ? 3.5 : 7, 1)).addTo(g);
       m = L.geoJSON(o.geometry, {style:{color:'#000', weight:22, opacity:0}, bubblingMouseEvents:false}).addTo(g);
     }
