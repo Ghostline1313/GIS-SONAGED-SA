@@ -215,6 +215,11 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 .nchips button{min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:99px;background:var(--card);font-weight:700;font-size:14px;cursor:pointer}
 .nchips button.on{background:var(--g);border-color:var(--g);color:#fff}
 #nearMsg,#navMsg,#comMsg{margin:8px auto 0}
+#comList{height:38vh;overflow:auto;margin-top:6px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);overscroll-behavior:contain}
+#comList b.g{position:sticky;top:0;display:block;padding:6px 12px;background:var(--bg);color:var(--mut);font-size:13px}
+#comList button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:0 12px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+#comList button:hover,#comList button:active,#comList button.on{background:var(--gl)}
+#comList button small{color:var(--mut);font-weight:500;white-space:nowrap}
 #anaCom .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #nearList .btn{min-height:44px;padding:0 14px;font-size:14px;flex:none}
 #nearList li{flex-wrap:nowrap}#nearList .t{cursor:pointer}
@@ -237,9 +242,11 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
     <p class="mut" id="anaMsg" role="status"></p>
     </div>
     <div id="anaCom" class="hide">
-      <label for="comSel" class="sr">Commune</label>
-      <select id="comSel" disabled><option value="">Chargement des communes…</option></select>
+      <label for="comQ" class="sr">Commune</label>
+      <input id="comQ" type="search" placeholder="Rechercher une commune…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="comList">
+      <div id="comList" class="hide"></div>
       <p class="mut" id="comMsg" role="status"></p>
+      <button type="button" class="btn hide" id="comRetry" style="width:100%;margin-top:8px">Réessayer</button>
     </div>
     <div id="anaRes" class="hide">
       <div class="achk" id="anaChk"></div>
@@ -596,12 +603,12 @@ $('fPw').addEventListener('submit', async e => {
   finally { $('pwSave').disabled = false; }
 });
 
-function sessionExpired() { S.session = null; DB.del('kv', 'session'); toast('Session expirée : reconnectez-vous. Vos circuits non envoyés sont conservés.', 6000); showScreen('login'); }
+function sessionExpired() { S.session = null; comPurge(); DB.del('kv', 'session'); toast('Session expirée : reconnectez-vous. Vos circuits non envoyés sont conservés.', 6000); showScreen('login'); }
 $('bLogout').onclick = async () => {
   const q = await DB.all('queue');
   if (q.length && !await confirmBox('Se déconnecter ?', `${q.length} circuit(s) ne sont pas encore envoyés. Ils restent sur ce téléphone et partiront à la prochaine connexion.`)) return;
   try { await rpc('web_logout', {p_token:S.session.token}); } catch {}
-  S.session = null; await DB.del('kv', 'session'); showScreen('login');
+  S.session = null; await comPurge(); await DB.del('kv', 'session'); showScreen('login');
 };
 
 /* ================= Écrans ================= */
@@ -1387,7 +1394,7 @@ $('bAna').onclick = () => {
   $('anaSub').textContent = S.session.project_name || 'National'; anaMsg(ANA_HINT);
   setTimeout(() => amap.invalidateSize(), 60);
   if (S.lastFix) { anaMe(S.lastFix); amap.setView([S.lastFix[1], S.lastFix[0]], 17); }
-  ANA.pre = false; ANA.zones = []; NEAR.cache = {}; startGps(); anaPreload();
+  ANA.pre = false; ANA.zones = []; NEAR.cache = {}; startGps(); anaPreload(); comLoad().catch(() => {});
 };
 $('anaBack').onclick = () => { anaStopWait(); navStop(true); nearClear(); anaClear(); goHome(); };
 $('anaLayer').onclick = () => { aSatOn = !aSatOn; amap.removeLayer(aSatOn ? aPlan : aSat); (aSatOn ? aSat : aPlan).addTo(amap); $('anaLayer').textContent = aSatOn ? 'Plan' : 'Sat'; };
@@ -1475,21 +1482,27 @@ function anaInfo(o) {
     : {...i, code:o.code, name:o.name, longueur_m:o.longueur_m};
 }
 function anaDraw() {
-  const com = ANA.tab === 'com', r0 = com ? 6 : 9; ANA.max = LIST_N;   // commune entière : symboles plus fins
+  const com = ANA.tab === 'com', r0 = com ? 6 : 9; ANA.max = LIST_N;
+  const cv = com ? {renderer:ANA.cv ||= L.canvas({padding:.3, tolerance:9})} : {};   // commune entière : symboles plus fins
   for (const o of ANA.res) {
-    const g = ANA.lyr[o.kind], K = ANA_K[o.kind], html = ficheNav(o); let m;
-    if (o.kind === 'mobilier') m = L.circleMarker([o.geometry.coordinates[1], o.geometry.coordinates[0]], {radius:r0, color:'#fff', weight:com ? 2 : 3, fillColor:K.col, fillOpacity:1, bubblingMouseEvents:false}).addTo(g);
-    else {
+    const g = ANA.lyr[o.kind], K = ANA_K[o.kind], html = () => ficheNav(o); let m;   // fiche construite au toucher seulement
+    if (o.kind === 'mobilier') m = L.circleMarker([o.geometry.coordinates[1], o.geometry.coordinates[0]], {...cv, radius:r0, color:'#fff', weight:com ? 2 : 3, fillColor:K.col, fillOpacity:1, bubblingMouseEvents:false}).addTo(g);
+    else if (com) {   // commune entière : un seul canevas, fluide même avec des centaines d'éléments
+      const bal = o.kind === 'balayage', ll = linesOf(o.geometry).map(l => l.map(p => [p[1], p[0]]));
+      L.polyline(ll, {...cv, interactive:false, color:'#fff', weight:bal ? 5 : 7, opacity:.9}).addTo(g);
+      m = L.polyline(ll, {...cv, color:K.col, weight:bal ? 3 : 4, bubblingMouseEvents:false}).addTo(g);
+    } else {
       const bal = o.kind === 'balayage', st = (color, weight, opacity) => ({interactive:false, style:{color, weight, opacity}});
-      if (!com) L.geoJSON(o.geometry, st(K.col, 3, .45)).addTo(g);                       // circuit entier, en clair
-      L.geoJSON(o.zone, st('#fff', com ? (bal ? 5 : 7) : bal ? 6 : 11, .9)).addTo(g);   // partie dans le rayon
-      L.geoJSON(o.zone, st(K.col, com ? (bal ? 3 : 4) : bal ? 3.5 : 7, 1)).addTo(g);
+      L.geoJSON(o.geometry, st(K.col, 3, .45)).addTo(g);                       // circuit entier, en clair
+      L.geoJSON(o.zone, st('#fff', bal ? 6 : 11, .9)).addTo(g);   // partie dans le rayon
+      L.geoJSON(o.zone, st(K.col, bal ? 3.5 : 7, 1)).addTo(g);
       m = L.geoJSON(o.geometry, {style:{color:'#000', weight:22, opacity:0}, bubblingMouseEvents:false}).addTo(g);
     }
     m.bindPopup(html, {maxWidth:300, maxHeight:250}); ANA.mk.set(o.kind + ':' + o.id, m);
     // Élément choisi : surligné sur la carte et dans la liste
     const sel = on => {
-      if (o.kind === 'mobilier') m.setStyle({fillColor:on ? '#f2b705' : K.col, radius:on ? 12 : r0}); else m.setStyle(on ? {color:'#f2b705', weight:18, opacity:.55} : {color:'#000', weight:22, opacity:0});
+      if (o.kind === 'mobilier') m.setStyle({fillColor:on ? '#f2b705' : K.col, radius:on ? 12 : r0}); else if (com) { m.setStyle(on ? {color:'#f2b705', weight:9} : {color:K.col, weight:o.kind === 'balayage' ? 3 : 4}); if (on) m.bringToFront(); } else m.setStyle(on ? {color:'#f2b705', weight:18, opacity:.55} : {color:'#000', weight:22, opacity:0});
+      const pos = on && com ? ANA.res.filter(x => ANA.on[x.kind]).indexOf(o) : -1; if (pos >= ANA.max) { ANA.max = Math.ceil((pos + 1) / LIST_N) * LIST_N; anaListe(); }   // élément touché plus loin dans la liste
       const li = $('anaList').querySelector(`[data-k="${o.kind}:${+o.id}"]`); li?.classList.toggle('sel', on);
       if (on && li) { const bx = li.closest('.panel'), a = li.getBoundingClientRect(), b = bx.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) bx.scrollTop += a.top - b.top - b.height / 3; }
     };
@@ -1505,7 +1518,7 @@ function anaPanel() {
     else if (l.length) sub = fmtLen(l.reduce((a, o) => a + (+o.longueur_zone_m || 0), 0)) + (com ? ' au total' : ' dans le rayon');
     return `<label><input type="checkbox" value="${k}" ${ANA.on[k] ? 'checked' : ''}><span class="sw${k === 'mobilier' ? ' pt' : ''}" style="background:${K.col}"></span><span class="t"><b>${K.t}</b><small>${esc(sub)}</small></span><span class="n">${l.length}</span></label>`;
   }).join('');
-  anaListe(); show($('anaRes'), ANA.tab !== 'near' && !NAV.on); setTimeout(() => { if (ANA.touched) return; amap.invalidateSize(); if (NAV.on) return; if (ANA.c && ANA.tab === 'zone') anaFit(); else if (ANA.tab === 'com') comFit(); }, 60);
+  anaListe(); show($('anaRes'), ANA.tab !== 'near' && !NAV.on); setTimeout(() => { if (ANA.touched) return; amap.invalidateSize(); if (NAV.on) return; if (ANA.c && ANA.tab === 'zone') anaFit(); else if (ANA.tab === 'com' && !COM.keep) comFit(); }, 60);
 }
 const LIST_N = 60;   // la liste s'affiche par tranches (jusqu'à 800 éléments dans une commune)
 $('anaMore').onclick = () => { ANA.max += LIST_N; anaListe(); };
@@ -1540,42 +1553,106 @@ $('anaList').addEventListener('keydown', e => { const li = e.target.closest('li[
 /* ================= Par commune =================
    Tout le dispositif de la commune choisie. La liste vient de la base : seules les communes
    ayant au moins un élément visible par l'agent y figurent, groupées par délégation. */
-const COM = {list:null, at:0, cache:{}, seq:0};
+const COM = {list:null, at:0, cur:null, cache:{}, seq:0, p:null, keep:false};
 const COM_HINT = 'Choisissez une commune pour voir tout son dispositif sur la carte.';
-const comMsg = t => { $('comMsg').textContent = t; };
+const comMsg = (t, retry) => { $('comMsg').textContent = t; show($('comRetry'), !!retry); };
 const ckey = x => nkey((x || '').replace(/œ/gi, 'oe'));
-function comReset() { COM.seq++; COM.list = null; COM.cache = {}; $('comSel').disabled = true; $('comSel').innerHTML = '<option value="">Chargement des communes…</option>'; comMsg(''); }
-async function comOpen(chg) {
-  if (COM.list) { if (chg && $('comSel').value) comRun(); return; }
-  if (!navigator.onLine) return comMsg('Pas de réseau : la liste des communes demande une connexion. Touchez de nouveau « Par commune » une fois connecté.');
-  const seq = ++COM.seq; anaBusy(true); comMsg('');
-  try {
-    const l = (await rpc('web_analyse_commune', {p_token:S.session.token})).communes || [];
-    if (seq !== COM.seq) return;
-    // Nom officiel accentué quand il existe, sinon celui de la base
-    const off = {}; for (const ds of Object.values(COMMUNES || {})) for (const cs of Object.values(ds)) for (const c of cs) off[ckey(c)] = c;
-    const by = {}; for (const c of l) { c.label = off[c.cle] || c.nom; (by[c.delegation] ||= []).push(c); }
-    COM.list = l;
-    $('comSel').innerHTML = `<option value="">${l.length ? '— Choisir la commune —' : 'Aucune commune avec un dispositif'}</option>` + Object.entries(by).map(([d, cs]) =>
-      `<optgroup label="${esc(d)}">` + cs.sort((a, b) => a.label.localeCompare(b.label, 'fr')).map(c => `<option value="${+c.project_id}:${esc(c.cle)}">${esc(c.label)} (${+c.n})</option>`).join('') + '</optgroup>').join('');
-    $('comSel').disabled = !l.length; if (ANA.tab === 'com') comMsg(l.length ? COM_HINT : '');
-  } catch (e) { if (seq === COM.seq) comMsg('Liste des communes indisponible : ' + e.message + ' Touchez de nouveau « Par commune » pour réessayer.'); }
-  finally { if (seq === COM.seq) anaBusy(false); }
+const comId = c => c.project_id + ':' + c.cle;
+/* Gardé sur le téléphone, par compte et par droits : affichage immédiat, même sans réseau.
+   Les 30 dernières communes consultées ; tout est effacé à la déconnexion. */
+const comKey = k => `com:${S.session.username}:${S.session.role}:${S.session.project_id || 0}:${k}`;
+async function comSave(k, v) {
+  const key = comKey(k); let ix = (await DB.get('kv', 'com:index').catch(() => null) || []).filter(x => x !== key); ix.unshift(key);
+  for (const x of ix.splice(31)) await DB.del('kv', x);
+  await DB.set('kv', key, v); await DB.set('kv', 'com:index', ix);
 }
-$('comSel').onchange = () => comRun();
-async function comRun() {
-  const v = $('comSel').value; anaClear(); if (!v) { anaBusy(false); return comMsg(COM_HINT); }
-  const c = COM.list.find(x => x.project_id + ':' + x.cle === v), seq = ANA.seq, hit = COM.cache[v]; if (!c) return;
-  if (!hit && !navigator.onLine) return comMsg('Pas de réseau : l\'analyse demande une connexion.');
-  ANA.touched = false; comMsg('Chargement du dispositif…'); anaBusy(true);
+async function comPurge() { COM.list = null; COM.cache = {}; COM.cur = null; try { for (const x of await DB.get('kv', 'com:index') || []) await DB.del('kv', x); await DB.del('kv', 'com:index'); } catch {} }
+/* Connexion bloquée (veille, changement de réseau) : sans réponse après 4 s, la demande est relancée
+   en parallèle, et la première réponse reçue est utilisée. Lecture seule, donc sans risque. */
+function comRpc(args) {
+  return new Promise((res, rej) => {
+    let left = 3, done = false; const tm = [];
+    const go = () => rpc('web_analyse_commune', {p_token:S.session?.token, ...args}).then(r => { if (!done) { done = true; tm.forEach(clearTimeout); res(r); } },
+      e => { if (done) return; if (--left <= 0 || !/^(Pas de réseau|Réseau trop lent)/.test(e.message)) { done = true; tm.forEach(clearTimeout); rej(e); } });
+    go(); tm.push(setTimeout(go, 4000), setTimeout(go, 9000));
+  });
+}
+function comReset() { COM.seq++; COM.cur = null; $('comQ').value = ''; comPick(false); comMsg(''); }
+function comSet(l, at) {
+  // Nom officiel accentué quand il existe, sinon celui de la base
+  const off = {}; for (const ds of Object.values(COMMUNES || {})) for (const cs of Object.values(ds)) for (const c of cs) off[ckey(c)] = c;
+  for (const c of l) { c.label = off[c.cle] || c.nom; c.q = ckey(c.label) + ' ' + c.cle; c.dq = ckey((c.delegation || '').replace(/^Délégation /, '')); }
+  COM.list = l.sort((a, b) => a.delegation.localeCompare(b.delegation, 'fr') || a.label.localeCompare(b.label, 'fr')); COM.at = at;
+  if (!$('comList').classList.contains('hide')) comRender();
+}
+// Liste des communes : celle du téléphone d'abord, puis mise à jour discrète
+async function comLoad() {
+  if (!COM.list) { const c = await DB.get('kv', comKey('liste')).catch(() => null); if (c && !COM.list) comSet(c.l, c.at); }
+  if (!navigator.onLine || Date.now() - COM.at < ZONE_TTL) return;
+  COM.p ||= comRpc({}).then(r => { const l = r.communes || [], at = Date.now(); comSave('liste', {l, at}).catch(() => {}); comSet(l, at); }).finally(() => { COM.p = null; });
+  return COM.p;
+}
+async function comOpen(chg) {
+  if (COM.cur) { if (chg) comRun(COM.cur); return; }
+  const seq = ++COM.seq; comMsg(COM.list ? COM_HINT : 'Chargement des communes…'); comPick(true); if (!COM.list) anaBusy(true);
+  let err = null; try { await comLoad(); } catch (e) { err = e; }
+  if (seq !== COM.seq || ANA.tab !== 'com' || COM.cur) return;
+  anaBusy(false); comPick(true);
+  if (COM.list) comMsg(COM.list.length ? COM_HINT : 'Aucune commune avec un dispositif.');
+  else comMsg(err ? 'Liste des communes indisponible : ' + err.message : 'Pas de réseau : la liste des communes demande une connexion la première fois.', true);
+}
+/* Choix : recherche sans accents ni tirets, par commune ou par délégation */
+function comPick(on) { on = on && !!COM.list; show($('comList'), on); $('comQ').setAttribute('aria-expanded', on); if (on) comRender(); }
+function comRender() {
+  const q = ckey(COM.typed ? $('comQ').value : ''); let l = COM.list || [];
+  if (q) { const r = c => c.q.startsWith(q) || c.q.includes(' ' + q) ? 0 : c.q.includes(q) ? 1 : c.dq.startsWith(q) ? 2 : 9; l = l.map(c => [r(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]); }
+  let g = null; COM.first = l[0] || null;
+  $('comList').innerHTML = l.map(c => {
+    const d = (c.delegation || '').replace(/^Délégation /, ''), h = !q && d !== g ? `<b class="g">${esc(d)}</b>` : ''; g = d;
+    return `${h}<button type="button" data-c="${esc(comId(c))}" class="${COM.cur === comId(c) ? 'on' : ''}"><span>${esc(c.label)}</span><small>${q ? esc(d) + ' · ' : ''}${+c.n}</small></button>`;
+  }).join('') || '<b class="g">Aucune commune trouvée</b>';
+  $('comList').scrollTop = 0;
+}
+function comChoose(id) { COM.typed = false; COM.cur = id; $('comQ').value = COM.list.find(c => comId(c) === id)?.label || ''; $('comQ').blur(); comPick(false); comRun(id); }
+function comClose() { COM.typed = false; const c = COM.list?.find(c => comId(c) === COM.cur); if (c) { $('comQ').value = c.label; comPick(false); } }
+$('comQ').onfocus = () => { COM.typed = false; $('comQ').select(); comPick(true); comLoad().catch(() => {}); };   // réveille aussi la connexion
+$('comQ').oninput = () => { COM.typed = true; comPick(true); };
+$('comQ').onkeydown = e => {
+  if (e.key === 'Enter') { e.preventDefault(); if (COM.first && !$('comList').classList.contains('hide')) comChoose(comId(COM.first)); }
+  else if (e.key === 'Escape') { e.preventDefault(); comClose(); $('comQ').blur(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); $('comList').querySelector('button')?.focus(); }
+};
+$('comList').onkeydown = e => {
+  const b = [...$('comList').querySelectorAll('button')], i = b.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); b[i + 1]?.focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (b[i - 1] || $('comQ')).focus(); } else if (e.key === 'Escape') comClose();
+};
+$('comList').onclick = e => { const b = e.target.closest('[data-c]'); if (b) comChoose(b.dataset.c); };
+document.addEventListener('pointerdown', e => { if (COM.cur && !$('comList').classList.contains('hide') && !e.target.closest('#anaCom')) comClose(); });
+$('comRetry').onclick = () => COM.cur ? comRun(COM.cur) : comOpen();
+function comShow(c, d, keep) {
+  anaClear(); COM.keep = keep; if (!keep) ANA.touched = false;
+  ANA.res = d.l.filter(o => o.type !== 'PRC').map(o => o.kind === 'mobilier' ? o : {...o, zone:o.geometry, longueur_zone_m:o.longueur_m});
+  anaDraw(); if (!keep) comFit();
+}
+const comInfo = c => `Commune : ${c.label} · ${c.delegation}. Touchez un élément pour voir sa fiche.`;
+async function comRun(id) {
+  const c = COM.list?.find(x => comId(x) === id); anaClear(); if (!c) return;
+  const tok = ++COM.seq, here = () => tok === COM.seq && COM.cur === id && ANA.tab === 'com' && anaOpen();
+  comMsg('Chargement du dispositif…'); anaBusy(true);
+  let d = COM.cache[id] || await DB.get('kv', comKey(id)).catch(() => null);
+  if (!here()) return;
+  if (d) { COM.cache[id] = d; comShow(c, d); comMsg(comInfo(c)); }
+  if (d && Date.now() - d.t < ZONE_TTL) return anaBusy(false);
+  const old = () => { anaBusy(false); comMsg(`${comInfo(c)} Données du ${fmtDate(d.t)}, pas de réseau pour les actualiser.`, navigator.onLine); };
+  if (!navigator.onLine) return d ? old() : (anaBusy(false), comMsg('Pas de réseau : cette commune n\'a pas encore été chargée sur ce téléphone.', true));
   try {
-    const l = hit && Date.now() - hit.t < ZONE_TTL ? hit.l : (await rpc('web_analyse_commune', {p_token:S.session.token, p_project_id:c.project_id, p_cle:c.cle})).objets || [];
-    if (l !== hit?.l) COM.cache[v] = {l, t:Date.now()};
-    if (seq !== ANA.seq || !anaOpen() || ANA.tab !== 'com') return;
-    ANA.res = l.filter(o => o.type !== 'PRC').map(o => o.kind === 'mobilier' ? o : {...o, zone:o.geometry, longueur_zone_m:o.longueur_m});
-    anaDraw(); comMsg(`Commune : ${c.label} · ${c.delegation}. Touchez un élément pour voir sa fiche.`);
-  } catch (e) { if (seq === ANA.seq) comMsg('Analyse impossible : ' + e.message); }
-  finally { if (seq === ANA.seq) anaBusy(false); }
+    const l = (await comRpc({p_project_id:c.project_id, p_cle:c.cle})).objets || [], same = d && JSON.stringify(l) === JSON.stringify(d.l), had = !!d;
+    d = {l, t:Date.now()}; COM.cache[id] = d; comSave(id, d).catch(() => {});
+    if (!here()) return;
+    anaBusy(false); comMsg(comInfo(c));
+    // Données changées : redessinées sans bouger la carte, sauf si une fiche ou une navigation est ouverte
+    if (!same && !(had && (NAV.on || $('anaMap').querySelector('.leaflet-popup')))) comShow(c, d, had);
+  } catch (e) { if (here()) { if (d) old(); else { anaBusy(false); comMsg('Analyse impossible : ' + e.message, true); } } }
 }
 function comFit() {
   const b = L.latLngBounds([]); for (const o of ANA.res || []) if (ANA.on[o.kind]) for (const l of linesOf(o.geometry)) for (const p of l) b.extend([p[1], p[0]]);
@@ -1593,7 +1670,7 @@ const press = (box, on) => $(box).querySelectorAll('button').forEach(b => { b.cl
 function ficheNav(o) { return infoHtml(o.kind, anaInfo(o)).replace(/<\/div>$/, `<button type="button" class="btn" data-nav="${o.kind}:${+o.id}">Y aller</button></div>`); }
 function anaTab(t) {
   const chg = t !== ANA.tab && (t === 'com' || ANA.tab === 'com'); if (chg) { anaClear(); anaMsg(ANA_HINT); }   // les deux analyses partagent carte et liste
-  ANA.tab = t; anaStopWait(); press('anaTabs', b => b.dataset.tab === t); amap.closePopup();
+  ANA.tab = t; anaStopWait(); press('anaTabs', b => b.dataset.tab === t); amap.closePopup(); if (t !== 'com' && ANA.cv) amap.removeLayer(ANA.cv);
   show($('anaTabs')); show($('anaNav'), false); show($('anaZoneP'), t === 'zone'); show($('anaNear'), t === 'near'); show($('anaCom'), t === 'com'); show($('anaRes'), t !== 'near' && !!ANA.res);
   for (const [k, l] of Object.entries(ANA.lyr)) t !== 'near' && ANA.on[k] ? l.addTo(amap) : amap.removeLayer(l);
   t === 'zone' ? aZone.addTo(amap) : amap.removeLayer(aZone); t === 'near' ? aNear.addTo(amap) : amap.removeLayer(aNear);
