@@ -322,7 +322,7 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 #bHist{min-height:40px;padding:0 12px;font-size:14px;flex:none}
 .ibtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--r);cursor:pointer}
 .ibtn:hover{background:#fdecea}
-.tag.del{background:#fdecea;color:#8e1c1c}.left{font-size:12px;font-weight:700;color:#8e1c1c}
+.tag.del{background:#fdecea;color:#8e1c1c}#myList small.mo{display:block;color:#8e1c1c;font-weight:700}.motif{margin-top:10px;padding:10px 12px;border-radius:10px;border-left:4px solid #c62828;background:#fdecea;color:#5f1212;font-size:15px;overflow-wrap:anywhere;max-height:30vh;overflow:auto}.motif b{display:block}.motif small{display:block;margin-top:4px;color:#8e1c1c}.left{font-size:12px;font-weight:700;color:#8e1c1c}
 .tag.ok2{background:#e9f1d2;color:#3e5a1c}.tag.reg{background:#dbe7ff;color:#1a3f8f}
 </style>
 
@@ -370,7 +370,7 @@ button,a,.kind,.list li.open,label{touch-action:manipulation;-webkit-tap-highlig
 
 <div class="sheet hide" id="viewSheet"><div>
   <button type="button" class="xbtn" id="vClose" aria-label="Fermer" title="Fermer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
-  <h2 id="vTitle"></h2><div class="mut" id="vSub"></div>
+  <h2 id="vTitle"></h2><div class="mut" id="vSub"></div><div class="motif hide" id="vMotif"></div>
   <div id="vmap"></div>
 </div></div>
 
@@ -644,7 +644,7 @@ async function loadMineOnce() {
       : '';
     return `<li class="open" tabindex="0" data-local="${esc(x.id)}">${tag}<div class="t"><b>${esc(nm)}</b><small>${KIND(x.kind)} · ${x.kind === 'mobilier' ? (x.photos || []).length + ' photo(s)' : fmtLen(lineLen(x)) + ' · ' + x.pois.length + ' repère(s)'}${st === 'a_envoyer' ? ' · en attente de réseau' : ''}</small></div><button type="button" class="ibtn" data-act="del" aria-label="Supprimer" title="Supprimer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><div class="acts">${acts}</div></li>`;
   });
-  const srvRow = m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-code="${esc(m.code)}" data-commune="${esc(m.commune || '')}" data-statut="${esc(m.statut || '')}" data-len="${m.longueur_m ?? ''}" data-date="${esc(m.created_at || '')}" data-sub="${esc(m.code)}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : (m.commune ? ' · ' + esc(m.commune) : '')}"><span class="tag ${m.statut === 'deploye' ? 'ok2' : 'att'}">${m.statut === 'deploye' ? 'Déployé' : m.statut === 'a_valider' ? 'À valider' : esc(m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small></div><button type="button" class="ibtn" data-act="del" aria-label="Supprimer" title="Supprimer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></li>`;
+  const srvRow = m => `<li class="open" tabindex="0" role="button" data-kind="${esc(m.kind)}" data-id="${+m.id}" data-name="${esc(m.name)}" data-code="${esc(m.code)}" data-commune="${esc(m.commune || '')}" data-statut="${esc(m.statut || '')}" data-len="${m.longueur_m ?? ''}" data-date="${esc(m.created_at || '')}" data-sub="${esc(m.code)}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : (m.commune ? ' · ' + esc(m.commune) : '')}"><span class="tag ${TAGC[m.statut] || 'att'}">${m.statut === 'a_valider' ? 'À valider' : esc(STATUT[m.statut] || m.statut || '')}</span><div class="t"><b>${esc(m.name)}</b><small>${KIND(m.kind)} · ${esc(m.code)} · ${esc(m.commune || '')}${m.longueur_m != null ? ' · ' + fmtLen(+m.longueur_m) : ''}</small>${m.statut === 'a_corriger' ? '<small class="mo">Manquement signalé : touchez pour lire le motif</small>' : m.statut === 'refuse' ? '<small class="mo">Touchez pour lire le motif du refus</small>' : ''}</div><button type="button" class="ibtn" data-act="del" aria-label="Supprimer" title="Supprimer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></li>`;
   const empty = '<li class="mut">Aucun circuit pour l\'instant. Choisissez un type de circuit ci-dessus pour commencer.</li>';
   // Affichage immédiat avec la dernière liste connue, puis mise à jour depuis le serveur
   const last = (await DB.get('kv', 'mine:' + S.session.username)) || null;
@@ -723,7 +723,8 @@ $('histList').addEventListener('click', async e => {
 });
 
 /* ----- Fiche d'informations au clic sur le tracé ----- */
-const STATUT = {deploye:'Déployé', a_valider:'En attente de validation', a_completer:'À compléter', enregistre:'Enregistré', a_envoyer:'En attente de réseau', valide:'Validé', a_corriger:'À corriger'};
+const STATUT = {deploye:'Déployé', a_valider:'En attente de validation', a_completer:'À compléter', enregistre:'Enregistré', a_envoyer:'En attente de réseau', valide:'Validé', a_corriger:'À corriger', refuse:'Refusé'};
+const TAGC = {deploye:'ok2', valide:'ok2', a_corriger:'del', refuse:'del'};
 const dtFr = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleDateString('fr-FR', {day:'2-digit', month:'long', year:'numeric'}) + ' à ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}); };
 const dureeFr = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : s > 0 ? s + ' s' : '';
 function localInfo(x) {
@@ -767,15 +768,25 @@ function infoHtml(kind, o) {
 /* ----- Voir le tracé d'un circuit envoyé ----- */
 let vmap, vlayer;
 const GEOM = new Map();
-async function geomOf(kind, id) {
-  const k = kind + ':' + id; if (GEOM.has(k)) return GEOM.get(k);
+async function geomOf(kind, id, statut) {
+  // Statut changé depuis (décision d'un administrateur) : la copie gardée n'est plus à jour
+  const k = kind + ':' + id; if (GEOM.has(k) && (GEOM.get(k)?.infos?.statut || '') === (statut || '')) return GEOM.get(k);
   const r = await rpc('web_route_geom', {p_token:S.session.token, p_kind:kind, p_id:id}); GEOM.set(k, r); return r;
+}
+// Décision d'un administrateur sur un objet déployé : manquement à corriger ou refus, avec son motif
+function motifHtml(i) {
+  const c = i.statut === 'a_corriger' ? ['Manquement à corriger', i.motif_manquement, i.signale_par, i.signale_le]
+    : i.statut === 'refuse' ? ['Refusé', i.motif_refus, i.refuse_par, i.refuse_le] : null;
+  if (!c) return '';
+  return `<b>${c[0]}</b>${esc(c[1] || 'Aucun motif indiqué.')}${c[3] ? `<small>${c[2] ? 'Par ' + esc(c[2]) + ', le ' : 'Le '}${esc(dtFr(c[3]))}</small>` : ''}`;
 }
 async function openView(li) {
   let local = null;
   if (li.dataset.local) { local = await DB.get('queue', li.dataset.local); if (!local) return; }
+  const vk = $('vTitle').dataset.k = li.dataset.local || li.dataset.kind + ':' + li.dataset.id;
   $('vTitle').textContent = local ? (local.form?.name || KIND(local.kind) + ' (fiche à compléter)') : li.dataset.name;
   $('vSub').textContent = local ? (local.kind === 'mobilier' ? KIND(local.kind) : `${KIND(local.kind)} · ${fmtLen(lineLen(local))}`) : li.dataset.sub;
+  show($('vMotif'), false);
   show($('viewSheet'));
   if (!vmap) {
     vmap = L.map('vmap', {zoomControl:true}).setView([14.69, -17.44], 12);
@@ -785,7 +796,9 @@ async function openView(li) {
   vlayer.clearLayers(); setTimeout(() => vmap.invalidateSize(), 60);
   try {
     const r = local ? {geometry:local.kind === 'mobilier' ? {type:'Point', coordinates:[local.point[0], local.point[1]]} : {type:'MultiLineString', coordinates:geomSegs(local)}, reperes:local.pois}
-                    : await geomOf(li.dataset.kind, +li.dataset.id);
+                    : await geomOf(li.dataset.kind, +li.dataset.id, li.dataset.statut);
+    if ($('vTitle').dataset.k !== vk) return;                                   // une autre fiche a été ouverte entre-temps
+    const mo = local ? '' : motifHtml(r?.infos || {}); $('vMotif').innerHTML = mo; show($('vMotif'), !!mo);
     const kind = local ? local.kind : li.dataset.kind;
     if (!r) { toast('Tracé introuvable'); return; }
     const col = kind === 'collecte' ? '#d32f2f' : '#1565c0';
